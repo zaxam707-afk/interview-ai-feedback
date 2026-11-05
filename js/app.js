@@ -6,7 +6,7 @@
 // js/app.js?v= を揃えて更新する。フッター表示とログはこの値を参照するので、
 // 画面のバージョン表記＝実際に読み込まれた app.js のバージョンになる
 // （キャッシュで古い app.js を掴んでいれば、フッターも古い値のまま出る）。
-const APP_VERSION = 'v2.8.8';
+const APP_VERSION = 'v2.8.9';
 
 /// ===== Mock Data =====
 const CRITERIA = [
@@ -2018,12 +2018,12 @@ function simulateAnalyzeAll() {
 }
 
 // ===== Toast =====
-function showToast(icon, msg) {
+function showToast(icon, msg, durationMs = 3500) {
   const toast = document.getElementById('toast');
   document.getElementById('toastIcon').textContent = icon;
   document.getElementById('toastMsg').textContent = msg;
   toast.classList.add('show');
-  setTimeout(() => toast.classList.remove('show'), 3500);
+  setTimeout(() => toast.classList.remove('show'), durationMs);
 }
 
 // ===== Agent Pipeline State =====
@@ -3470,6 +3470,20 @@ function advancePipeline(apiKey, isFast) {
   runPipelineStep(apiKey, isFast);
 }
 
+// 失敗理由を、画面を見ている人が次に何をすればよいか分かる言葉にする。
+// 2026-11-05、前払いクレジット切れ（HTTP 402）が「処理中にエラーが発生しました」としか出ず、
+// 全録画で失敗しているのに、特定の面接官や録画の問題に見えていた。
+function explainPipelineError(msg) {
+  const text = String(msg || '');
+  if (/prepayment credits|"code":\s*402|\(402\)/i.test(text)) {
+    return 'Gemini API の前払いクレジットが切れています。録画の問題ではありません。管理者が AI Studio でチャージすると分析できるようになります。';
+  }
+  if (/"code":\s*429|\(429\)|RESOURCE_EXHAUSTED/i.test(text)) {
+    return 'Gemini API の利用上限に達しています。録画の問題ではありません。しばらく待ってから再実行してください。';
+  }
+  return `分析に失敗しました: ${text.substring(0, 120)}`;
+}
+
 function handlePipelineError(msg) {
   pipelineRunning = false;
   pipelineCompleted = false;
@@ -3510,7 +3524,7 @@ function handlePipelineError(msg) {
   if (btnReset) btnReset.disabled = false;
   if (videoSelect) videoSelect.disabled = false;
   
-  showToast('❌', '処理中にエラーが発生しました。詳細はコンソールを確認してください。');
+  showToast('❌', explainPipelineError(msg), 15000);
 }
 
 function finishPipeline() {
