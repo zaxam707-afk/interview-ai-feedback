@@ -1273,3 +1273,140 @@ select option {
 body.admin-mode .admin-only {
   display: block !important;
 }
+
+/* ========================================
+   v3.0.0 候補者評価・ログイン
+   ======================================== */
+
+/* 旧：面接官評価は参照のみ。新しく分析・削除する操作は出さない（データは残す） */
+body.legacy-readonly .legacy-action,
+body.legacy-readonly #videoTableBody .btn-primary,
+body.legacy-readonly #videoTableBody button[title="削除"],
+body.legacy-readonly #videoTableBody button[onclick^="resetVideoStatus"] {
+  display: none !important;
+}
+
+.auth-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  background: var(--bg-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.auth-card {
+  width: min(420px, 92vw);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 32px 28px;
+  box-shadow: var(--shadow-lg);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.auth-card h2 { font-size: 20px; color: var(--text-primary); margin-bottom: 6px; }
+.auth-sub { font-size: 12.5px; color: var(--text-muted); margin-bottom: 20px; line-height: 1.6; }
+
+.cand-input {
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-family: inherit;
+}
+
+.cand-table td { padding: 10px 12px; white-space: nowrap; }
+.cand-stat-sub { font-size: 11px; color: var(--text-muted); margin-top: 8px; line-height: 1.5; }
+.cand-table th { padding: 10px 12px; white-space: nowrap; }
+.cand-table .file-meta { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cand-row-gap { background: rgba(245, 158, 11, 0.06); }
+.cand-row-gap:hover { background: rgba(245, 158, 11, 0.1) !important; }
+
+.cand-dots { display: flex; gap: 3px; flex-wrap: nowrap; }
+.cand-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+.cand-dot.off { background: rgba(255,255,255,0.04); color: var(--text-muted); border-color: var(--border); }
+.cand-dot.on.must { background: var(--accent-cyan-dim); color: var(--accent-cyan); }
+.cand-dot.on.skill { background: var(--accent-green-dim); color: var(--accent-green); }
+.cand-dot.diff { border-color: var(--accent-red); box-shadow: 0 0 0 1px var(--accent-red) inset; }
+
+.cand-gap { display: inline-block; min-width: 34px; padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 12.5px; text-align: center; }
+.cand-gap.zero { color: var(--text-muted); background: rgba(255,255,255,0.04); }
+.cand-gap.plus { color: var(--accent-cyan); background: var(--accent-cyan-dim); }
+.cand-gap.minus { color: var(--accent-purple); background: var(--accent-purple-dim); }
+
+.cand-alert {
+  background: var(--accent-red-dim);
+  color: #fca5a5;
+  border: 1px solid rgba(239,68,68,0.3);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  margin-top: 10px;
+}
+
+.cand-detail-modal { max-width: 1040px; width: 94%; max-height: 88vh; }
+.cand-detail-table td { vertical-align: top; }
+.cand-detail-table th:nth-child(2) { width: 32%; }
+.cand-detail-table th:nth-child(5) { width: 48%; }
+.cand-detail-table th:nth-child(3), .cand-detail-table th:nth-child(4),
+.cand-detail-table td:nth-child(3), .cand-detail-table td:nth-child(4) { white-space: nowrap; min-width: 56px; }
+.cand-score-box {
+  min-width: 120px;
+  text-align: center;
+  background: rgba(255,255,255,0.02);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent-cyan);
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+.cand-score-box.sheet { border-top-color: var(--accent-purple); }
+.cand-score-box .lbl { font-size: 11px; color: var(--text-muted); }
+.cand-score-box .val { font-size: 26px; font-weight: 800; }
+.cand-score-box .val small { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+.cand-score-box .sub { font-size: 12px; margin-top: 2px; }
+
+.cand-evidence { margin: 6px 0 0 0; padding-left: 0; list-style: none; }
+.cand-evidence li { font-size: 11.5px; color: var(--text-secondary); margin-top: 3px; }
+.cand-sub-title { font-size: 12.5px; font-weight: 700; color: var(--text-primary); margin-bottom: 6px; }
+.cand-list { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.7; color: var(--text-secondary); }
+.cand-transcript {
+  max-height: 360px;
+  overflow-y: auto;
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+.cand-tr-line { margin-bottom: 4px; }
+.cand-tr-sp { display: inline-block; min-width: 52px; font-weight: 700; color: var(--accent-purple); margin: 0 6px; }
+.cand-tr-sp.app { color: var(--accent-cyan); }
+.time-tag {
+  display: inline-block;
+  font-family: monospace;
+  font-size: 11px;
+  color: var(--accent-cyan);
+  background: var(--accent-cyan-dim);
+  border-radius: 4px;
+  padding: 0 5px;
+  margin-right: 4px;
+}
+.cand-settings-section { padding: 14px 0; border-top: 1px solid var(--border); }
+.cand-settings-section:first-of-type { border-top: none; padding-top: 0; }

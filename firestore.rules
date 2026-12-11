@@ -1,0 +1,55 @@
+rules_version = '2';
+
+// Firestore セキュリティルール（v3.0.0〜）
+// ここを変えただけでは反映されない。Firebase コンソール → Firestore Database → ルール に貼り付けて「公開」する。
+//
+// - 許可リスト allowed_users/{メールアドレス（小文字）} に載った Google アカウントだけが読み書きできる。
+// - role == 'admin' の人だけが許可リストを編集できる。
+// - 候補者評価（candidate_evals / candidate_transcripts）は GitHub Actions のサービスアカウントが書く。
+//   サービスアカウントは IAM 権限で読み書きするのでこのルールの対象外。画面からは読むだけ。
+// - 「全部の文書に allow」のような包括ルール（match /{document=**}）は足さないこと。
+//   ルールはどれか1つでも許可すれば通るので、許可リストを誰でも書き換えられるようになる。
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+    function allowed() {
+      return signedIn() && exists(/databases/$(database)/documents/allowed_users/$(myEmail()));
+    }
+    function isAdmin() {
+      return signedIn() && get(/databases/$(database)/documents/allowed_users/$(myEmail())).data.role == 'admin';
+    }
+
+    match /allowed_users/{email} {
+      allow get: if signedIn() && (email == myEmail() || isAdmin());
+      allow list: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // 候補者評価（バッチが書く。画面は読むだけ）
+    match /candidate_evals/{id} {
+      allow read: if allowed();
+    }
+    match /candidate_transcripts/{id} {
+      allow read: if allowed();
+    }
+
+    // 共有設定（Gemini の共有キー・変更の印・面接官の対応表・取り込みの起動設定など）
+    match /shared_settings/{id} {
+      allow read, write: if allowed();
+    }
+
+    // 旧：面接官評価
+    match /videos/{id} {
+      allow read, write: if allowed();
+    }
+    match /feedbacks/{id} {
+      allow read, write: if allowed();
+    }
+  }
+}

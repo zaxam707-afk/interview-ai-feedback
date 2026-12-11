@@ -6,7 +6,7 @@
 // js/app.js?v= を揃えて更新する。フッター表示とログはこの値を参照するので、
 // 画面のバージョン表記＝実際に読み込まれた app.js のバージョンになる
 // （キャッシュで古い app.js を掴んでいれば、フッターも古い値のまま出る）。
-const APP_VERSION = 'v2.8.9';
+const APP_VERSION = 'v3.0.0';
 
 /// ===== Mock Data =====
 const CRITERIA = [
@@ -429,7 +429,8 @@ function fetchSharedApiKeyViaRest() {
   const url = `https://firestore.googleapis.com/v1/projects/${config.projectId}`
             + `/databases/(default)/documents/shared_settings/gemini?key=${config.apiKey}`;
 
-  return fetch(url, { cache: 'no-store' })
+  return firestoreAuthHeaders()
+    .then(headers => fetch(url, { cache: 'no-store', headers }))
     .then(res => {
       // 404 は「共有が解除された」。通信エラーと区別して控えを消す
       if (res.status === 404) return { __missing: true };
@@ -666,6 +667,13 @@ function firestoreRestKeyParam() {
   return `key=${encodeURIComponent(getFirebaseConfig().apiKey)}`;
 }
 
+// v3.0.0〜 Firestore はログインした許可済みの利用者しか読み書きできない（firestore.rules）。
+// REST には必ずログイン中の ID トークンを付けること。付けないと 403 になる。
+async function firestoreAuthHeaders(extra) {
+  const token = typeof AuthGate !== 'undefined' ? await AuthGate.idToken() : '';
+  return { ...(extra || {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+}
+
 function toFirestoreValue(v) {
   if (v === null || v === undefined) return { nullValue: null };
   if (typeof v === 'boolean') return { booleanValue: v };
@@ -735,7 +743,7 @@ async function restListCollection(collection) {
   do {
     const url = `${firestoreRestBase()}/${collection}?pageSize=300&${firestoreRestKeyParam()}`
               + (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '');
-    const res = await fetch(url, { cache: 'no-store' });
+    const res = await fetch(url, { cache: 'no-store', headers: await firestoreAuthHeaders() });
     if (!res.ok) throw httpError(`${collection} の取得に失敗`, res.status);
     const json = await res.json();
     (json.documents || []).forEach(d => {
@@ -748,7 +756,7 @@ async function restListCollection(collection) {
 
 async function restGetDoc(collection, id) {
   const url = `${firestoreRestBase()}/${collection}/${encodeURIComponent(id)}?${firestoreRestKeyParam()}`;
-  const res = await fetch(url, { cache: 'no-store' });
+  const res = await fetch(url, { cache: 'no-store', headers: await firestoreAuthHeaders() });
   if (res.status === 404) return null;
   if (!res.ok) throw httpError(`${collection}/${id} の取得に失敗`, res.status);
   const json = await res.json();
@@ -760,7 +768,7 @@ async function restSetDoc(collection, id, data) {
   const url = `${firestoreRestBase()}/${collection}/${encodeURIComponent(id)}?${firestoreRestKeyParam()}`;
   const res = await fetch(url, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    headers: await firestoreAuthHeaders({ 'Content-Type': 'application/json; charset=utf-8' }),
     body: JSON.stringify({ fields: toFirestoreFields(data) })
   });
   if (!res.ok) throw httpError(`${collection}/${id} の保存に失敗`, res.status);
@@ -768,7 +776,7 @@ async function restSetDoc(collection, id, data) {
 
 async function restDeleteDoc(collection, id) {
   const url = `${firestoreRestBase()}/${collection}/${encodeURIComponent(id)}?${firestoreRestKeyParam()}`;
-  const res = await fetch(url, { method: 'DELETE' });
+  const res = await fetch(url, { method: 'DELETE', headers: await firestoreAuthHeaders() });
   if (!res.ok && res.status !== 404) throw new Error(`${collection}/${id} の削除に失敗 (HTTP ${res.status})`);
 }
 
@@ -1185,6 +1193,8 @@ async function pullFromCloudViaRest() {
       applyCloudVideos(cloudVideoRows);
     }
     setCloudSyncBadge('ok');
+    // 候補者評価は「取り込みが終わった印」が変わったときだけ読み直す（読み取り回数の節約。candidates.js 参照）
+    if (typeof CandidatesPage !== 'undefined') CandidatesPage.onCloudChanged();
   } catch (err) {
     console.error('クラウドからの読み込みに失敗しました:', err);
     restFailedOnce = true;
@@ -1379,6 +1389,9 @@ function navigateTo(page) {
     }
   } else if (page === 'settings') {
     updateApiCostTracker();
+    if (typeof CandidatesPage !== 'undefined') CandidatesPage.renderSettings();
+  } else if (page === 'candidates') {
+    if (typeof CandidatesPage !== 'undefined') CandidatesPage.render();
   }
 }
 
@@ -4458,7 +4471,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ブラウザが古い app.js をキャッシュしていれば古い値が出るので、これで新旧を判別できる
   const versionEl = document.querySelector('.version');
   if (versionEl) {
-    versionEl.textContent = `${APP_VERSION} Demo ・ Powered by Gemini AI (⚡ Pipeline Turbo)`;
+    versionEl.textContent = `${APP_VERSION} ・ Powered by Gemini AI`;
   }
 
   // Tag all initial presets as mock data
@@ -4509,39 +4522,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     VIDEOS_DATA = [...DEMO_VIDEOS];
   }
 
-  // 共有APIキーは Firestore の常時接続に依存せず、起動直後に REST でも取りに行く。
-  // これが済んでいれば、分析ボタンを押した時点で待たされない。
+  // v3.0.0〜 クラウドの読み書きは Google ログイン（許可リストに載った人）の後でしか行わない。
+  // ログイン前に共有APIキーや一覧を取りに行くと、ルールで 403 になって「接続できません」と出てしまう。
   try {
-    loadSharedApiKeyViaRest();
-  } catch (e) {
-    console.error('共有APIキーの取得を開始できませんでした:', e);
-  }
-
-  // Initialize Firebase if config is saved
-  try {
-    let savedConfig = localStorage.getItem('gemini_firebase_config');
-    const globalSyncBadge = document.getElementById('global-sync-badge');
-    
-    if (!savedConfig) {
-      // 設定が無い端末でも、そのままチームのクラウドに繋がるようにする
-      savedConfig = JSON.stringify(DEFAULT_FIREBASE_CONFIG);
-    }
-    
-    if (savedConfig) {
-      const config = JSON.parse(savedConfig);
-      if (firebase.apps.length === 0) {
-        firebase.initializeApp(config);
+    const config = getFirebaseConfig();
+    AuthGate.start(config).then(() => {
+      // 共有APIキーは Firestore の常時接続に依存せず、REST でも取りに行く。
+      // これが済んでいれば、分析ボタンを押した時点で待たされない。
+      try {
+        loadSharedApiKeyViaRest();
+      } catch (e) {
+        console.error('共有APIキーの取得を開始できませんでした:', e);
       }
       firebaseDb = firebase.firestore();
-      
-      // Setup real-time listeners (this will automatically fetch and render updates)
       setupFirestoreRealtimeSync();
-    } else {
-      if (globalSyncBadge) {
-        globalSyncBadge.textContent = '⚪ ローカル保存';
-        globalSyncBadge.className = 'status-badge pending';
-      }
-    }
+      if (typeof CandidatesPage !== 'undefined') CandidatesPage.start();
+    });
   } catch (e) {
     console.error("Failed to initialize Firebase:", e);
     const firebaseStatus = document.getElementById('firebase-status');

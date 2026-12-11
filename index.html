@@ -3,27 +3,55 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>面接官AIフィードバック｜デモ</title>
-  <meta name="description" content="面接録画をAIが分析し、面接官のスキル向上をサポートするフィードバックシステムのデモ" />
+  <title>面接AI評価｜候補者スコアリング</title>
+  <meta name="description" content="面接録画をAIが分析し、候補者を採用基準の7項目で採点して、応募管理シートの評価と比較するシステム" />
+  <meta name="robots" content="noindex, nofollow" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <link rel="stylesheet" href="css/style.css?v=2.8.1" />
+  <link rel="stylesheet" href="css/style.css?v=3.0.0" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 </head>
-<body>
+<body class="legacy-readonly">
+
+<!-- ===== ログイン（v3.0.0〜。許可リストに載った Google アカウントだけが使える。js/auth.js） ===== -->
+<div id="auth-gate" class="auth-gate">
+  <div class="auth-card">
+    <h2>🎯 面接AI評価</h2>
+    <div class="auth-sub">候補者の個人情報を扱うため、許可されたアカウントでのログインが必要です。</div>
+    <div id="auth-gate-checking">確認しています…</div>
+    <div id="auth-gate-signin" style="display:none">
+      <button class="btn btn-primary" style="width:100%;justify-content:center;padding:12px" onclick="AuthGate.signIn()">Google でログイン</button>
+    </div>
+    <div id="auth-gate-denied" style="display:none">
+      <div class="cand-alert"><strong id="auth-denied-email"></strong> には利用許可がありません。管理者に、設定画面の「利用できる人」へ追加してもらってください。</div>
+      <button class="btn btn-secondary" style="width:100%;justify-content:center;margin-top:12px" onclick="AuthGate.signOut()">別のアカウントでログインする</button>
+    </div>
+    <div id="auth-gate-error" style="display:none">
+      <div class="cand-alert">ログインを確認できませんでした: <span id="auth-error-detail"></span></div>
+      <button class="btn btn-secondary" style="width:100%;justify-content:center;margin-top:12px" onclick="location.reload()">再読み込み</button>
+    </div>
+  </div>
+</div>
 
 <div class="app-layout">
   <!-- ===== Sidebar ===== -->
   <nav class="sidebar" id="sidebar">
     <div class="sidebar-logo">
       <h2>🎯 Interview AI</h2>
-      <div class="logo-sub">面接官フィードバックシステム</div>
+      <div class="logo-sub">候補者AI評価システム</div>
     </div>
 
     <div class="nav-section">
-      <div class="nav-section-label">メイン</div>
-      <a class="nav-item active" data-page="dashboard" id="nav-dashboard">
+      <div class="nav-section-label">候補者評価</div>
+      <a class="nav-item active" data-page="candidates" id="nav-candidates">
+        <span class="icon">🧑‍💼</span> 候補者スコア
+      </a>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-section-label">旧：面接官評価（参照のみ）</div>
+      <a class="nav-item" data-page="dashboard" id="nav-dashboard">
         <span class="icon">📊</span> ダッシュボード
       </a>
       <a class="nav-item" data-page="videos" id="nav-videos">
@@ -46,16 +74,114 @@
 
 
     <div class="sidebar-footer">
+      <div id="auth-user-label" style="font-size:10.5px;color:var(--text-muted);margin-bottom:6px;word-break:break-all"></div>
+      <a style="font-size:11px;color:var(--accent-cyan);cursor:pointer;display:inline-block;margin-bottom:8px" onclick="AuthGate.signOut()">ログアウト</a>
       <!-- デプロイのたびに更新する。js/app.js?v= と必ず揃えること（画面から新旧を判別するため） -->
-      <div class="version">v2.8.9 Demo ・ Powered by Gemini AI (⚡ Pipeline Turbo)</div>
+      <div class="version">v3.0.0 ・ Powered by Gemini AI</div>
     </div>
   </nav>
 
   <!-- ===== Main Content ===== -->
   <main class="main-content">
 
-    <!-- ========== PAGE: Dashboard ========== -->
-    <div class="page active" id="page-dashboard">
+    <!-- ========== PAGE: Candidates（v3.0.0〜 既定の画面。js/candidates.js） ========== -->
+    <div class="page active" id="page-candidates">
+      <div class="page-header">
+        <div class="flex-between" style="gap:16px;flex-wrap:wrap">
+          <div>
+            <h1>候補者スコア</h1>
+            <div class="subtitle">面接録画を AI が採用基準（基礎Must 3項目＋スキル 4項目・7点満点）で採点し、応募管理シートの評価（AZ列）と比較します</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn btn-primary" id="cand-run-btn" onclick="CandidatesPage.runNow()">🔄 今すぐ Drive から取り込む</button>
+          </div>
+        </div>
+        <div id="cand-batch-status" style="font-size:12px;margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:4px"></div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card cyan">
+          <div class="stat-label">AI 採点済み</div>
+          <div class="stat-value" id="cand-stat-done">-</div>
+          <div class="cand-stat-sub" id="cand-stat-done-sub"></div>
+        </div>
+        <div class="stat-card green">
+          <div class="stat-label">AI 判定の合格率</div>
+          <div class="stat-value" id="cand-stat-pass">-</div>
+          <div class="cand-stat-sub" id="cand-stat-pass-sub"></div>
+        </div>
+        <div class="stat-card purple">
+          <div class="stat-label">シートと突合済み</div>
+          <div class="stat-value" id="cand-stat-matched">-</div>
+          <div class="cand-stat-sub" id="cand-stat-matched-sub"></div>
+        </div>
+        <div class="stat-card orange">
+          <div class="stat-label">AI とシートのギャップあり</div>
+          <div class="stat-value" id="cand-stat-gap">-</div>
+          <div class="cand-stat-sub" id="cand-stat-gap-sub"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header" style="flex-wrap:wrap;gap:10px">
+          <div class="card-title">📋 候補者一覧 <span id="cand-table-count" style="font-size:12px;font-weight:500;color:var(--text-muted);margin-left:6px"></span></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <input type="search" placeholder="氏名・ファイル名で検索" oninput="CandidatesPage.setFilter('q', this.value)" class="cand-input" style="width:180px">
+            <select id="cand-filter-interviewer" class="cand-input" onchange="CandidatesPage.setFilter('interviewer', this.value)"><option value="all">すべての面接官</option></select>
+            <select class="cand-input" onchange="CandidatesPage.setFilter('match', this.value)">
+              <option value="all">すべての突合状態</option>
+              <option value="matched">シートと一致した候補者</option>
+              <option value="unmatched">一致していない候補者</option>
+              <option value="error">採点に失敗した動画</option>
+            </select>
+            <label style="font-size:12.5px;color:var(--text-secondary);display:inline-flex;gap:6px;align-items:center;cursor:pointer">
+              <input type="checkbox" onchange="CandidatesPage.setFilter('gapOnly', this.checked)" style="accent-color:var(--accent-orange)"> ギャップありのみ
+            </label>
+          </div>
+        </div>
+        <div style="overflow-x:auto">
+          <table class="video-table cand-table">
+            <thead>
+              <tr>
+                <th>面接日</th>
+                <th>候補者</th>
+                <th>面接官</th>
+                <th>AI 項目（M1〜M3・S1〜S4）</th>
+                <th style="text-align:center">AI</th>
+                <th>AI 判定</th>
+                <th style="text-align:center">シート(AZ)</th>
+                <th>シート判定</th>
+                <th style="text-align:center">差</th>
+                <th>突合</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="cand-table-body">
+              <tr><td colspan="11" style="text-align:center;color:var(--text-muted);padding:28px;">読み込み中…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:10px;line-height:1.7">
+          ・<span class="cand-dot on must" style="transform:scale(.85)">M</span> 基礎Must（1つでも0点なら不合格）　<span class="cand-dot on skill" style="transform:scale(.85)">S</span> スキル（3点＝1,400円、4点＝1,500円、2点以下は不合格）　赤枠＝シートと点数が違う項目<br>
+          ・シートと同じ人だと判断するのは「C列の氏名が動画のファイル名に含まれる」かつ「O列の面接官＝動画をアップロードした人」の両方を満たすときだけです。差＝AI − シート。
+        </div>
+      </div>
+
+      <div class="content-grid">
+        <div class="card">
+          <div class="card-header"><div class="card-title">👥 面接官ごとの AI とのずれ</div></div>
+          <div id="cand-interviewer-table"></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">📏 項目ごとの AI とシートの一致</div></div>
+          <div style="height:260px"><canvas id="cand-item-chart"></canvas></div>
+          <div id="cand-item-chart-note" style="font-size:11px;color:var(--text-muted);margin-top:6px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========== PAGE: Dashboard（旧：面接官評価） ========== -->
+    <div class="page" id="page-dashboard">
       <div class="page-header">
         <div class="flex-between">
           <div>
@@ -125,7 +251,7 @@
           <div class="card-title">⚡ クイックアクション</div>
         </div>
         <div class="flex gap-12">
-          <button class="btn btn-primary" id="btnScan" onclick="simulateScan()">
+          <button class="btn btn-primary legacy-action" id="btnScan" onclick="simulateScan()">
             🔍 Google Driveをスキャン
           </button>
           <button class="btn btn-secondary" onclick="navigateTo('videos')">
@@ -148,8 +274,8 @@
             <div class="subtitle">Google Driveフォルダ内の面接録画ファイルとAI分析エージェント</div>
           </div>
           <div class="flex gap-8">
-            <button class="btn btn-primary" onclick="simulateScan()">🔍 スキャン</button>
-            <button class="btn btn-secondary" onclick="simulateAnalyzeAll()">🤖 一括分析</button>
+            <button class="btn btn-primary legacy-action" onclick="simulateScan()">🔍 スキャン</button>
+            <button class="btn btn-secondary legacy-action" onclick="simulateAnalyzeAll()">🤖 一括分析</button>
           </div>
         </div>
       </div>
@@ -160,7 +286,7 @@
         <!-- Left Column: Video List & Dropzone -->
         <div class="flex-column" style="display: flex; flex-direction: column; gap: 20px;">
           <!-- Dropzone -->
-          <div class="import-dropzone" id="videos-import-dropzone" style="padding: 16px 20px;">
+          <div class="import-dropzone legacy-action" id="videos-import-dropzone" style="padding: 16px 20px;">
             <div class="dropzone-content" style="flex-direction: row; gap: 12px; justify-content: center; align-items: center;">
               <span class="dropzone-icon" style="font-size: 24px; margin-bottom: 0;">📥</span>
               <div style="text-align: left;">
@@ -202,7 +328,7 @@
         </div>
 
         <!-- Right Column: AI Analysis Flow & Logs -->
-        <div class="flex-column" style="display: flex; flex-direction: column; gap: 20px;">
+        <div class="flex-column legacy-action" style="display: flex; flex-direction: column; gap: 20px;">
           <!-- Pipeline Flow Card -->
           <div class="card">
             <div class="card-header" style="padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 12px;">
@@ -491,7 +617,12 @@
     <div class="page" id="page-settings">
       <div class="page-header">
         <h1>設定</h1>
-        <div class="subtitle">システム設定・API接続・評価基準のカスタマイズ</div>
+        <div class="subtitle">候補者評価の設定・API接続</div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header"><div class="card-title">🧑‍💼 候補者評価の設定</div></div>
+        <div id="candidate-settings"><div style="font-size:12.5px;color:var(--text-muted)">読み込み中…</div></div>
       </div>
 
       <div class="content-grid">
@@ -499,21 +630,11 @@
           <div class="card-header">
             <div class="card-title">🔗 Google Drive 連携</div>
           </div>
-          <div class="score-bar-container">
-            <div class="score-bar-header">
-              <span class="score-bar-label" style="font-size:12px;color:var(--text-muted)">フォルダID</span>
-              <span class="status-badge done" style="font-size:10px">接続済み</span>
-            </div>
-            <input type="text" value="1AbCdEfGhIjKlMnOpQrStUvWxYz" readonly
-              style="width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-primary);color:var(--text-primary);font-size:13px;font-family:monospace;margin-top:4px;">
-          </div>
-          <div class="score-bar-container mt-12">
-            <div class="score-bar-header">
-              <span class="score-bar-label" style="font-size:12px;color:var(--text-muted)">サービスアカウント</span>
-              <span class="status-badge done" style="font-size:10px">認証済み</span>
-            </div>
-            <input type="text" value="interview-ai@project.iam.gserviceaccount.com" readonly
-              style="width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-primary);color:var(--text-primary);font-size:13px;font-family:monospace;margin-top:4px;">
+          <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.8">
+            取り込み元フォルダ：<a href="https://drive.google.com/drive/folders/1W2znacZTupqEfCjvmRRD09wMnn1lRUwd" target="_blank" rel="noopener" style="color:var(--accent-cyan)">面接FB自動UP用</a><br>
+            自動取り込み：毎日 6:00（GitHub Actions・<code>zaxam707-afk/interview-ai-feedback-batch</code>）<br>
+            突合先：応募管理シート「【6/1-】ver2 マケ応募管理シート」C列（氏名）・O列（面接官）・AS〜BB列<br>
+            <span style="font-size:11.5px;color:var(--text-muted)">動画のファイル名には候補者の氏名（C列と同じ表記）を入れてください。例：<code>山田太郎_1215.mp4</code></span>
           </div>
         </div>
 
@@ -577,7 +698,7 @@
         </div>
 
         <!-- Data Recovery Card -->
-        <div class="card" id="data-recovery-card">
+        <div class="card legacy-action" id="data-recovery-card">
           <div class="card-header">
             <div class="card-title">🔧 データ復元ツール</div>
           </div>
@@ -652,7 +773,7 @@
         </div>
       </div>
 
-      <div class="card mt-20">
+      <div class="card mt-20 legacy-action">
         <div class="card-header">
           <div class="card-title">📏 評価基準カスタマイズ</div>
           <button class="btn btn-sm btn-secondary">リセット</button>
@@ -702,6 +823,11 @@
   </div>
 </div>
 
+<!-- 候補者の詳細（js/candidates.js の openDetail が中身を描く） -->
+<div id="cand-detail-modal" class="modal-overlay" onclick="if (event.target === this) CandidatesPage.closeDetail()">
+  <div class="modal cand-detail-modal" id="cand-detail-body"></div>
+</div>
+
 <!-- Toast -->
 <div class="toast" id="toast">
   <span class="toast-icon" id="toastIcon">✅</span>
@@ -711,7 +837,11 @@
 <!-- Firebase SDK (Compat Version) -->
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 
-<script src="js/app.js?v=2.8.9&t=1793900000"></script>
+<script src="js/candidate-criteria.js?v=3.0.0"></script>
+<script src="js/auth.js?v=3.0.0"></script>
+<script src="js/app.js?v=3.0.0"></script>
+<script src="js/candidates.js?v=3.0.0"></script>
 </body>
 </html>
