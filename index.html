@@ -100,7 +100,7 @@
         <div class="flex-between" style="gap:16px;flex-wrap:wrap">
           <div>
             <h1>ダッシュボード</h1>
-            <div class="subtitle">面接録画の AI 採点（7点満点）と、応募管理シートの評価（AZ列）のずれを全体で確認</div>
+            <div class="subtitle">面接録画の AI 採点（7点満点）と、面接官採点のずれを全体で確認</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center">
             <button class="btn btn-primary" id="cand-run-btn" onclick="CandidatesPage.runNow()">🔄 今すぐ Drive から取り込む</button>
@@ -121,12 +121,12 @@
           <div class="cand-stat-sub" id="cand-stat-pass-sub"></div>
         </div>
         <div class="stat-card purple">
-          <div class="stat-label">シートと突合済み</div>
+          <div class="stat-label">面接官採点と比較済み</div>
           <div class="stat-value" id="cand-stat-matched">-</div>
           <div class="cand-stat-sub" id="cand-stat-matched-sub"></div>
         </div>
         <div class="stat-card orange">
-          <div class="stat-label">AI とシートのギャップあり</div>
+          <div class="stat-label">AI と面接官採点のギャップあり</div>
           <div class="stat-value" id="cand-stat-gap">-</div>
           <div class="cand-stat-sub" id="cand-stat-gap-sub"></div>
         </div>
@@ -134,13 +134,13 @@
 
       <div class="content-grid">
         <div class="card">
-          <div class="card-header"><div class="card-title">📈 スコアの分布（AI とシート）</div></div>
+          <div class="card-header"><div class="card-title">📈 スコアの分布（AI と面接官採点）</div></div>
           <div style="height:250px"><canvas id="cand-dist-chart"></canvas></div>
-          <div style="font-size:11px;color:var(--text-muted);margin-top:6px">AI は判定対象外を除く人数、シートは AZ 列と比較できた人数です。</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:6px">AI は判定対象外を除く人数、面接官採点は AI と比べられた人数です。</div>
         </div>
         <div class="card">
           <div class="card-header">
-            <div class="card-title">⚠️ AI とシートが食い違う候補者</div>
+            <div class="card-title">⚠️ AI と面接官採点が食い違う候補者</div>
             <button class="btn btn-sm btn-secondary" onclick="navigateTo('candidates')">一覧へ</button>
           </div>
           <div id="cand-gap-list"></div>
@@ -153,7 +153,7 @@
           <div id="cand-interviewer-table"></div>
         </div>
         <div class="card">
-          <div class="card-header"><div class="card-title">📏 項目ごとの AI とシートの一致</div></div>
+          <div class="card-header"><div class="card-title">📏 項目ごとの AI と面接官採点の一致</div></div>
           <div style="height:260px"><canvas id="cand-item-chart"></canvas></div>
           <div id="cand-item-chart-note" style="font-size:11px;color:var(--text-muted);margin-top:6px"></div>
         </div>
@@ -164,7 +164,7 @@
     <div class="page" id="page-candidates">
       <div class="page-header">
         <h1>個別結果</h1>
-        <div class="subtitle">候補者ごとの AI 採点とシートの点数を並べて確認。行を押すと詳細が開きます</div>
+        <div class="subtitle">候補者ごとの AI 採点と面接官採点を並べて確認。行を押すと詳細が開きます</div>
       </div>
 
       <div class="card">
@@ -193,7 +193,7 @@
                 <th>面接官</th>
                 <th>AI 項目</th>
                 <th style="text-align:center">AI 採点</th>
-                <th style="text-align:center">シート（AZ）</th>
+                <th style="text-align:center">面接官採点</th>
                 <th style="text-align:center">差</th>
                 <th>突合</th>
                 <th></th>
@@ -205,8 +205,8 @@
           </table>
         </div>
         <div style="font-size:11px;color:var(--text-muted);margin-top:10px;line-height:1.7">
-          ・<span class="cand-dot on must" style="transform:scale(.85)">M</span> 基礎Must（1つでも0点なら不合格）　<span class="cand-dot on skill" style="transform:scale(.85)">S</span> スキル（3点＝1,400円、4点＝1,500円、2点以下は不合格）　赤枠＝シートと点数が違う項目<br>
-          ・シートと同じ人だと判断するのは「C列の氏名が動画のファイル名に含まれる」かつ「O列の面接官＝動画をアップロードした人」の両方を満たすときだけです。差＝AI − シート。
+          ・<span class="cand-dot on must" style="transform:scale(.85)">M</span> 基礎Must（1つでも0点なら不合格）　<span class="cand-dot on skill" style="transform:scale(.85)">S</span> スキル（3点＝1,400円、4点＝1,500円、2点以下は不合格）　赤枠＝面接官採点と点数が違う項目<br>
+          ・シートと同じ人だと判断するのは「C列の氏名が動画のファイル名に含まれる」かつ「O列の面接官＝動画をアップロードした人」の両方を満たすときだけです。差＝AI − 面接官採点。面接官採点は応募管理シートの AS〜BB 列の値です。
         </div>
       </div>
 

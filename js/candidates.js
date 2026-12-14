@@ -173,7 +173,7 @@ const CandidatesPage = (() => {
       labels: ai.map((_, n) => `${n}点`),
       datasets: [
         { label: 'AI', data: ai, backgroundColor: 'rgba(34,211,238,0.75)', borderRadius: 4 },
-        { label: 'シート', data: sh, backgroundColor: 'rgba(167,139,250,0.75)', borderRadius: 4 }
+        { label: '面接官採点', data: sh, backgroundColor: 'rgba(167,139,250,0.75)', borderRadius: 4 }
       ]
     };
     if (distChart) {
@@ -207,7 +207,7 @@ const CandidatesPage = (() => {
     }
     el.innerHTML = list.slice(0, 6).map(v => `<button type="button" class="cand-gap-row" onclick="CandidatesPage.openDetail('${esc(v.d.id)}')">
         <span class="who"><b>${esc(v.name)}</b><small>${esc(v.interviewer || '面接官不明')}・${esc(v.date)}</small></span>
-        <span class="pts">AI <b>${v.ai.total}</b> ／ シート <b>${v.sheetScore === null ? '—' : v.sheetScore}</b></span>
+        <span class="pts">AI <b>${v.ai.total}</b> ／ 面接官 <b>${v.sheetScore === null ? '—' : v.sheetScore}</b></span>
         <span class="why">${v.verdictMismatch ? '判定が違う' : (v.gap ? '点数が違う' : '内訳が違う')}${v.itemDiffs.length ? `<small>${esc(v.itemDiffs.join('・'))}</small>` : ''}</span>
       </button>`).join('') + (list.length > 6 ? `<div style="font-size:11px;color:var(--text-muted);margin-top:8px">ほか ${list.length - 6}人（一覧の「ギャップありのみ」で確認できます）</div>` : '');
   }
@@ -276,7 +276,7 @@ const CandidatesPage = (() => {
     set('cand-stat-pass', judged.length ? `${Math.round(passed.length / judged.length * 100)}<span style="font-size:14px;font-weight:600;color:var(--text-muted)">%</span>` : '-');
     set('cand-stat-pass-sub', `合格 ${passed.length}件（1,500円 ${p1500}・1,400円 ${passed.length - p1500}）${done.length > judged.length ? `／判定対象外 ${done.length - judged.length}件を除く` : ''}`);
     set('cand-stat-matched', `${compared.length}<span style="font-size:14px;font-weight:600;color:var(--text-muted)"> / ${judged.length}</span>`);
-    set('cand-stat-matched-sub', 'シートの AZ 列と比較できた件数');
+    set('cand-stat-matched-sub', '面接官採点が入力済みで、AI と比べられた件数');
     set('cand-stat-gap', `${gaps.length}<span style="font-size:14px;font-weight:600;color:var(--text-muted)"> 件</span>`);
     set('cand-stat-gap-sub', avgAbs === null ? '比較できるデータがまだありません' : `うち判定が違う ${mismatch}件・点差の平均 ${avgAbs.toFixed(2)}点`);
   }
@@ -286,7 +286,7 @@ const CandidatesPage = (() => {
     return C.ITEMS.map(i => {
       const s = v.ai.items && v.ai.items[i.key] ? v.ai.items[i.key].score : 0;
       const diff = v.itemDiffs.includes(i.key);
-      return `<span class="cand-dot ${s ? 'on' : 'off'} ${i.group}${diff ? ' diff' : ''}" title="${esc(`${i.key} ${i.name}: AI ${s}点${diff ? '（シートと不一致）' : ''}`)}">${i.key}</span>`;
+      return `<span class="cand-dot ${s ? 'on' : 'off'} ${i.group}${diff ? ' diff' : ''}" title="${esc(`${i.key} ${i.name}: AI ${s}点${diff ? '（面接官採点と不一致）' : ''}`)}">${i.key}</span>`;
     }).join('');
   }
 
@@ -344,14 +344,14 @@ const CandidatesPage = (() => {
         aiCells = '<td colspan="2"><span class="status-badge processing">採点中…</span></td>';
       }
       const sheetScoreCell = v.matched
-        ? (v.sheetScore !== null ? `<span style="font-weight:700;font-size:15px">${v.sheetScore}</span><span style="font-size:11px;color:var(--text-muted)">/${C.MAX_TOTAL}</span>` : '<span style="color:var(--text-muted)" title="AZ 列が空欄">未入力</span>')
+        ? (v.sheetScore !== null ? `<span style="font-weight:700;font-size:15px">${v.sheetScore}</span><span style="font-size:11px;color:var(--text-muted)">/${C.MAX_TOTAL}</span>` : '<span style="color:var(--text-muted)" title="応募管理シートの AZ 列が空欄">未入力</span>')
         : (v.sheet.row ? `<span style="color:var(--text-muted)" title="同一人物と確定していないため比較しません">（${esc(v.sheet.scoreRaw || '—')}）</span>` : '<span style="color:var(--text-muted)">—</span>');
       let gapCell = '<span style="color:var(--text-muted)">—</span>';
       if (v.gap !== null) {
         const cls = v.gap === 0 ? 'zero' : (v.gap > 0 ? 'plus' : 'minus');
         gapCell = `<span class="cand-gap ${cls}">${v.gap > 0 ? '+' : ''}${v.gap}</span>`;
       }
-      if (v.verdictMismatch) gapCell += '<br><span class="status-badge error" style="font-size:10px;margin-top:3px" title="AI とシートで合否・オファー金額が違います">判定差</span>';
+      if (v.verdictMismatch) gapCell += '<br><span class="status-badge error" style="font-size:10px;margin-top:3px" title="AI と面接官採点で合否・オファー金額が違います">判定差</span>';
       return `<tr class="cand-row ${v.hasGap ? 'cand-row-gap' : ''}" onclick="if (!event.target.closest('.btn')) CandidatesPage.openDetail('${esc(d.id)}')">
         <td><button type="button" class="cand-name" title="${esc(d.fileName)}">${esc(v.name)}</button><div class="file-meta">${esc(v.date)}</div></td>
         <td style="font-size:12.5px">${v.interviewer ? esc(v.interviewer) : `<span style="color:var(--accent-orange)" title="${esc(`アップロード: ${(d.uploader && (d.uploader.name || d.uploader.email)) || '不明'}`)}">不明</span>`}</td>
@@ -377,11 +377,11 @@ const CandidatesPage = (() => {
     });
     const names = Object.keys(groups).sort();
     if (!names.length) {
-      el.innerHTML = '<div style="color:var(--text-muted);font-size:12.5px;padding:16px 0">シートと突合できた候補者がまだいません。応募管理シートの AZ 列（面接項目2026/12/14-）が入力されると表示されます。</div>';
+      el.innerHTML = '<div style="color:var(--text-muted);font-size:12.5px;padding:16px 0">比べられる候補者がまだいません。応募管理シートに面接官採点（AZ 列）が入力されると表示されます。</div>';
       return;
     }
     el.innerHTML = `<table class="video-table cand-table"><thead><tr>
-        <th>面接官</th><th style="text-align:right">件数</th><th style="text-align:right">AI</th><th style="text-align:right">シート</th>
+        <th>面接官</th><th style="text-align:right">件数</th><th style="text-align:right">AI</th><th style="text-align:right">面接官採点</th>
         <th style="text-align:right">差</th><th style="text-align:right">判定違い</th></tr></thead><tbody>
       ${names.map(n => {
         const list = groups[n];
@@ -394,7 +394,7 @@ const CandidatesPage = (() => {
           <td style="text-align:right"><span class="cand-gap ${cls}">${diff > 0 ? '+' : ''}${diff.toFixed(2)}</span></td>
           <td style="text-align:right">${mism ? `<span style="color:var(--accent-red);font-weight:600">${mism}件</span>` : '0件'}</td></tr>`;
       }).join('')}</tbody></table>
-      <div style="font-size:11px;color:var(--text-muted);margin-top:8px">AI・シートは平均点、差＝AI−シート。プラス＝AI の方が高い（面接官が辛め）、マイナス＝面接官が甘め。氏名＋面接官で同一人物と確定し、AZ 列が入力済みの候補者だけで計算しています。</div>`;
+      <div style="font-size:11px;color:var(--text-muted);margin-top:8px">点数は平均点、差＝AI−面接官採点。プラス＝AI の方が高い（面接官が辛め）、マイナス＝面接官が甘め。氏名＋面接官で同一人物と確定し、面接官採点が入力済みの候補者だけで計算しています。</div>`;
   }
 
   // 項目ごとの一致率（AI とシートで同じ点数だった割合）。どの基準で解釈がずれやすいかを見る
@@ -415,13 +415,13 @@ const CandidatesPage = (() => {
       return { i, n, same, aiHigher, sheetHigher };
     });
     const total = stats.reduce((a, s) => a + s.n, 0);
-    if (note) note.textContent = total ? `比較できた候補者 ${rows.length}人（項目ごとに、シートが空欄のものは除外）` : 'シートと突合できた候補者がまだいません。';
+    if (note) note.textContent = total ? `比較できた候補者 ${rows.length}人（項目ごとに、面接官採点が空欄のものは除外）` : '比べられる候補者がまだいません。';
     const data = {
       labels: stats.map(s => `${s.i.key} ${s.i.short}`),
       datasets: [
         { label: '一致', data: stats.map(s => s.same), backgroundColor: 'rgba(52,211,153,0.7)', stack: 's' },
         { label: 'AIだけ1点', data: stats.map(s => s.aiHigher), backgroundColor: 'rgba(34,211,238,0.7)', stack: 's' },
-        { label: 'シートだけ1点', data: stats.map(s => s.sheetHigher), backgroundColor: 'rgba(167,139,250,0.7)', stack: 's' }
+        { label: '面接官だけ1点', data: stats.map(s => s.sheetHigher), backgroundColor: 'rgba(167,139,250,0.7)', stack: 's' }
       ]
     };
     if (itemChart) {
@@ -499,13 +499,13 @@ const CandidatesPage = (() => {
         </div>
         <div style="display:flex;gap:10px">
           <div class="cand-score-box"><div class="lbl">AI</div><div class="val">${v.ai ? aiTotal(v) : '—'}<small>/${C.MAX_TOTAL}</small></div><div class="sub">${v.ai ? aiVerdictCell(v) : ''}</div></div>
-          <div class="cand-score-box sheet"><div class="lbl">シート（AZ）</div><div class="val">${v.sheetScore !== null ? v.sheetScore : '—'}<small>/${C.MAX_TOTAL}</small></div><div class="sub">${v.matched ? verdictCell(v.sheetOffer, v.sheet.result) : '未確定'}</div></div>
+          <div class="cand-score-box sheet"><div class="lbl">面接官採点</div><div class="val">${v.sheetScore !== null ? v.sheetScore : '—'}<small>/${C.MAX_TOTAL}</small></div><div class="sub">${v.matched ? verdictCell(v.sheetOffer, v.sheet.result) : '未確定'}</div></div>
         </div>
       </div>
       ${d.status === 'error' ? `<div class="cand-alert">採点に失敗しました: ${esc(d.error || '')}</div>` : ''}
       ${v.ai ? `<div style="font-size:12px;color:var(--text-secondary);margin:14px 0 6px">判定理由: ${esc(v.ai.verdictReason)}${rpText && v.judgeable ? `・${rpText}` : ''}</div>` : ''}
       <table class="video-table cand-detail-table" style="margin-top:6px">
-        <thead><tr><th></th><th>項目・1点の条件</th><th style="text-align:center">AI</th><th style="text-align:center">シート</th><th>AI の採点理由・根拠</th></tr></thead>
+        <thead><tr><th></th><th>項目・1点の条件</th><th style="text-align:center">AI</th><th style="text-align:center">面接官採点</th><th>AI の採点理由・根拠</th></tr></thead>
         <tbody>${itemsHtml}</tbody>
       </table>
       ${v.ai ? `
