@@ -100,7 +100,11 @@
 
   // 判定。基礎Must（M1〜M3）に1つでも0点があれば不採用。
   // Must 満点のうえで、スキル（S1〜S4）が 2点以下＝不採用／3点（合計6点）＝1,400円／4点（合計7点）＝1,500円。
-  function judge(scores) {
+  //
+  // ロープレをしていない面接は M2・M3・S1〜S3 を採点できない。M1 を満たしているのにロープレが無い場合は
+  // 候補者の力不足ではないので、不合格にせず「判定対象外」（judgeable: false）として合格率やシートとの比較から外す。
+  // M1 が0点なら規定どおりロープレ前に早期終了した面接なので、不合格のままにする。
+  function judge(scores, roleplayHeld) {
     const s = {};
     ITEM_KEYS.forEach(k => { s[k] = toScore01(scores && scores[k]) || 0; });
     const mustScore = MUST_KEYS.reduce((a, k) => a + s[k], 0);
@@ -110,7 +114,11 @@
     let offer = 0;
     let verdict = '不合格';
     let reason = '';
-    if (!mustOk) {
+    const judgeable = !(roleplayHeld === false && s.M1 === 1);
+    if (!judgeable) {
+      verdict = '判定対象外（ロープレ未実施）';
+      reason = 'ロープレが行われておらず、M2・M3・S1〜S3 を採点できない';
+    } else if (!mustOk) {
       const failed = MUST_KEYS.filter(k => s[k] === 0);
       reason = `基礎Must（${failed.join('・')}）が0点`;
     } else if (skillScore <= 2) {
@@ -120,7 +128,7 @@
     } else {
       offer = 1500; verdict = '合格（1,500円）'; reason = '基礎Must満点＋スキル4点満点';
     }
-    return { scores: s, mustScore, skillScore, total, mustOk, passed: offer > 0, offer, verdict, reason };
+    return { scores: s, mustScore, skillScore, total, mustOk, judgeable, passed: offer > 0, offer, verdict, reason };
   }
 
   // シートの合否・オファー欄の表記ゆれ（「1400」「1,400円」「¥1,400」）を数値にそろえる
@@ -315,7 +323,7 @@ ${transcriptText}`;
     });
     const scores = {};
     ITEM_KEYS.forEach(k => { scores[k] = items[k].score; });
-    const j = judge(scores);
+    const j = judge(scores, parsed && parsed.roleplay ? parsed.roleplay.held : undefined);
     return {
       criteriaVersion: VERSION,
       items,
@@ -327,6 +335,7 @@ ${transcriptText}`;
       mustScore: j.mustScore,
       skillScore: j.skillScore,
       mustOk: j.mustOk,
+      judgeable: j.judgeable,
       passed: j.passed,
       offer: j.offer,
       verdict: j.verdict,

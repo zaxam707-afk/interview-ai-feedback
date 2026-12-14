@@ -67,17 +67,19 @@ const CandidatesPage = (() => {
       else if (sheet.offer) sheetOffer = sheet.offer;
       else if (sheet.result && /合格/.test(sheet.result)) sheetOffer = -1; // 合格だが金額未入力
     }
+    // ロープレ未実施（判定対象外）は点数を比べられないので、差・判定差・項目の不一致を出さない
+    const judgeable = !!ai && ai.judgeable !== false;
     const itemDiffs = [];
-    if (ai && matched && sheet.items) {
+    if (judgeable && matched && sheet.items) {
       C.ITEM_KEYS.forEach(k => {
         const sv = C.toScore01(sheet.items[k]);
         if (sv !== null && ai.items && ai.items[k] && ai.items[k].score !== sv) itemDiffs.push(k);
       });
     }
-    const gap = ai && sheetScore !== null ? ai.total - sheetScore : null;
-    const verdictMismatch = ai && sheetOffer !== null && sheetOffer !== -1 && ai.offer !== sheetOffer;
+    const gap = judgeable && sheetScore !== null ? ai.total - sheetScore : null;
+    const verdictMismatch = judgeable && sheetOffer !== null && sheetOffer !== -1 && ai.offer !== sheetOffer;
     return {
-      d, ai, sheet, matched, sheetScore, sheetOffer, gap, verdictMismatch, itemDiffs,
+      d, ai, judgeable, sheet, matched, sheetScore, sheetOffer, gap, verdictMismatch, itemDiffs,
       hasGap: (gap !== null && gap !== 0) || verdictMismatch || itemDiffs.length > 0,
       name: d.candidateName || (sheet.name) || d.fileName || '',
       interviewer: d.interviewer || '',
@@ -102,6 +104,7 @@ const CandidatesPage = (() => {
       batchStatus = st;
       lastBatchMark = st ? String(st.finishedAt || '') : '';
       loaded = true;
+      Object.keys(transcripts).forEach(k => delete transcripts[k]); // 採点し直した動画の古い文字起こしを残さない
       render();
     } catch (e) {
       console.error('候補者評価の読み込みに失敗しました:', e);
@@ -192,6 +195,7 @@ const CandidatesPage = (() => {
       if (filters.match === 'matched' && !v.matched) return false;
       if (filters.match === 'unmatched' && (v.matched || v.d.status !== 'done')) return false;
       if (filters.match === 'error' && v.d.status !== 'error') return false;
+      if (filters.match === 'excluded' && (!v.ai || v.judgeable)) return false;
       if (filters.gapOnly && !v.hasGap) return false;
       if (q && !C.normalizeName(`${v.name} ${v.d.fileName}`).includes(q)) return false;
       return true;
@@ -200,9 +204,10 @@ const CandidatesPage = (() => {
 
   function renderStats(views) {
     const done = views.filter(v => v.ai);
-    const passed = done.filter(v => v.ai.passed);
-    const p1500 = done.filter(v => v.ai.offer === 1500).length;
-    const compared = done.filter(v => v.sheetScore !== null);
+    const judged = done.filter(v => v.judgeable);
+    const passed = judged.filter(v => v.ai.passed);
+    const p1500 = judged.filter(v => v.ai.offer === 1500).length;
+    const compared = done.filter(v => v.gap !== null);
     const gaps = compared.filter(v => v.gap !== 0 || v.verdictMismatch);
     const avgAbs = compared.length ? compared.reduce((a, v) => a + Math.abs(v.gap), 0) / compared.length : null;
     const processing = views.filter(v => v.d.status === 'processing').length;
@@ -210,9 +215,9 @@ const CandidatesPage = (() => {
     const set = (id, html) => { const e = $(id); if (e) e.innerHTML = html; };
     set('cand-stat-done', `${done.length}<span style="font-size:14px;font-weight:600;color:var(--text-muted)"> 件</span>`);
     set('cand-stat-done-sub', processing || errors ? `採点中 ${processing}件・失敗 ${errors}件` : `Drive 上の動画 ${batchStatus && batchStatus.driveFiles != null ? batchStatus.driveFiles : '-'}本`);
-    set('cand-stat-pass', done.length ? `${Math.round(passed.length / done.length * 100)}<span style="font-size:14px;font-weight:600;color:var(--text-muted)">%</span>` : '-');
-    set('cand-stat-pass-sub', `合格 ${passed.length}件（1,500円 ${p1500}・1,400円 ${passed.length - p1500}）`);
-    set('cand-stat-matched', `${compared.length}<span style="font-size:14px;font-weight:600;color:var(--text-muted)"> / ${done.length}</span>`);
+    set('cand-stat-pass', judged.length ? `${Math.round(passed.length / judged.length * 100)}<span style="font-size:14px;font-weight:600;color:var(--text-muted)">%</span>` : '-');
+    set('cand-stat-pass-sub', `合格 ${passed.length}件（1,500円 ${p1500}・1,400円 ${passed.length - p1500}）${done.length > judged.length ? `／判定対象外 ${done.length - judged.length}件を除く` : ''}`);
+    set('cand-stat-matched', `${compared.length}<span style="font-size:14px;font-weight:600;color:var(--text-muted)"> / ${judged.length}</span>`);
     set('cand-stat-matched-sub', 'シートの AZ 列と比較できた件数');
     set('cand-stat-gap', `${gaps.length}<span style="font-size:14px;font-weight:600;color:var(--text-muted)"> 件</span>`);
     set('cand-stat-gap-sub', avgAbs === null ? '比較できるデータがまだありません' : `スコア差の平均 ${avgAbs.toFixed(2)}点（絶対値）`);
@@ -249,6 +254,15 @@ const CandidatesPage = (() => {
       : '<span style="color:var(--accent-red)">不合格</span>';
   }
 
+  function aiVerdictCell(v) {
+    if (!v.judgeable) return '<span style="color:var(--accent-orange)" title="ロープレが行われていないため、合否を判定していません">対象外<span style="font-size:10.5px">（ロープレ未実施）</span></span>';
+    return verdictCell(v.ai.offer);
+  }
+
+  function aiTotal(v) {
+    return v.judgeable ? v.ai.total : '—';
+  }
+
   function renderTable(views) {
     const body = $('cand-table-body');
     if (!body) return;
@@ -264,8 +278,8 @@ const CandidatesPage = (() => {
       let aiCells;
       if (d.status === 'done' && v.ai) {
         aiCells = `<td><div class="cand-dots">${itemDots(v)}</div></td>
-          <td style="text-align:center;font-weight:700;font-size:15px">${v.ai.total}<span style="font-size:11px;color:var(--text-muted)">/${C.MAX_TOTAL}</span></td>
-          <td>${verdictCell(v.ai.offer)}</td>`;
+          <td style="text-align:center;font-weight:700;font-size:15px">${aiTotal(v)}<span style="font-size:11px;color:var(--text-muted)">/${C.MAX_TOTAL}</span></td>
+          <td>${aiVerdictCell(v)}</td>`;
       } else if (d.status === 'error') {
         aiCells = `<td colspan="3"><span class="status-badge error" title="${esc(d.error || '')}">採点に失敗（${d.attempts || 1}回）</span>
           <div style="font-size:11px;color:var(--text-muted);margin-top:4px;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.error || '')}</div></td>`;
@@ -303,7 +317,7 @@ const CandidatesPage = (() => {
     const el = $('cand-interviewer-table');
     if (!el) return;
     const groups = {};
-    views.filter(v => v.sheetScore !== null).forEach(v => {
+    views.filter(v => v.gap !== null).forEach(v => {
       const k = v.interviewer || '（不明）';
       (groups[k] = groups[k] || []).push(v);
     });
@@ -334,7 +348,7 @@ const CandidatesPage = (() => {
     const canvas = $('cand-item-chart');
     const note = $('cand-item-chart-note');
     if (!canvas || typeof Chart === 'undefined') return;
-    const rows = views.filter(v => v.ai && v.matched && v.sheet.items);
+    const rows = views.filter(v => v.judgeable && v.matched && v.sheet.items);
     const stats = C.ITEMS.map(i => {
       let same = 0, n = 0, aiHigher = 0, sheetHigher = 0;
       rows.forEach(v => {
@@ -415,7 +429,7 @@ const CandidatesPage = (() => {
           <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${matchBadge(v)} ${sheetLine}</div>
         </div>
         <div style="display:flex;gap:10px">
-          <div class="cand-score-box"><div class="lbl">AI</div><div class="val">${v.ai ? v.ai.total : '—'}<small>/${C.MAX_TOTAL}</small></div><div class="sub">${v.ai ? verdictCell(v.ai.offer) : ''}</div></div>
+          <div class="cand-score-box"><div class="lbl">AI</div><div class="val">${v.ai ? aiTotal(v) : '—'}<small>/${C.MAX_TOTAL}</small></div><div class="sub">${v.ai ? aiVerdictCell(v) : ''}</div></div>
           <div class="cand-score-box sheet"><div class="lbl">シート（AZ）</div><div class="val">${v.sheetScore !== null ? v.sheetScore : '—'}<small>/${C.MAX_TOTAL}</small></div><div class="sub">${v.matched ? verdictCell(v.sheetOffer, v.sheet.result) : '未確定'}</div></div>
         </div>
       </div>
