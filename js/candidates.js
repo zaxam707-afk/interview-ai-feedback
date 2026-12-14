@@ -434,7 +434,7 @@ const CandidatesPage = (() => {
         </div>
       </div>
       ${d.status === 'error' ? `<div class="cand-alert">採点に失敗しました: ${esc(d.error || '')}</div>` : ''}
-      ${v.ai ? `<div style="font-size:12px;color:var(--text-secondary);margin:14px 0 6px">判定理由: ${esc(v.ai.verdictReason)}${rpText ? `・${rpText}` : ''}</div>` : ''}
+      ${v.ai ? `<div style="font-size:12px;color:var(--text-secondary);margin:14px 0 6px">判定理由: ${esc(v.ai.verdictReason)}${rpText && v.judgeable ? `・${rpText}` : ''}</div>` : ''}
       <table class="video-table cand-detail-table" style="margin-top:6px">
         <thead><tr><th></th><th>項目・1点の条件</th><th style="text-align:center">AI</th><th style="text-align:center">シート</th><th>AI の採点理由・根拠</th></tr></thead>
         <tbody>${itemsHtml}</tbody>

@@ -92,10 +92,10 @@
   function toScore01(v) {
     if (v === true) return 1;
     if (v === false) return 0;
-    const n = Number(String(v === undefined || v === null ? '' : v).trim());
-    if (n === 1) return 1;
-    if (n === 0 && String(v).trim() !== '') return 0;
-    return null;
+    const t = String(v === undefined || v === null ? '' : v).trim();
+    if (t === '') return null; // 空欄は「未入力」。Number('') は 0 になるので、0点と取り違えないよう先に返す
+    const n = Number(t);
+    return n === 1 || n === 0 ? n : null;
   }
 
   // 判定。基礎Must（M1〜M3）に1つでも0点があれば不採用。
