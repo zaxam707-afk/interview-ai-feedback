@@ -1378,7 +1378,8 @@ function navigateTo(page) {
   document.getElementById('page-' + page).classList.add('active');
   const nav = document.getElementById('nav-' + page);
   if (nav) nav.classList.add('active');
-  
+  if (nav && nav.closest('#nav-legacy-items')) toggleLegacyNav(true);
+
   if (page === 'feedback') {
     updateDetailSelects();
     if (!currentFeedbackKey) {
@@ -1390,9 +1391,19 @@ function navigateTo(page) {
   } else if (page === 'settings') {
     updateApiCostTracker();
     if (typeof CandidatesPage !== 'undefined') CandidatesPage.renderSettings();
-  } else if (page === 'candidates') {
+  } else if (page === 'cand-dashboard' || page === 'candidates' || page === 'cand-detail') {
     if (typeof CandidatesPage !== 'undefined') CandidatesPage.render();
   }
+}
+
+// 「過去の面接官評価」のタブを出し入れする（既定は閉じた状態）
+function toggleLegacyNav(open) {
+  const items = document.getElementById('nav-legacy-items');
+  const btn = document.getElementById('nav-legacy-toggle');
+  if (!items || !btn) return;
+  const show = typeof open === 'boolean' ? open : items.hidden;
+  items.hidden = !show;
+  btn.setAttribute('aria-expanded', String(show));
 }
 
 document.querySelectorAll('.nav-item[data-page]').forEach(item => {

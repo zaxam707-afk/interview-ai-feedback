@@ -44,13 +44,30 @@
 
     <div class="nav-section">
       <div class="nav-section-label">候補者評価</div>
-      <a class="nav-item active" data-page="candidates" id="nav-candidates">
-        <span class="icon">🧑‍💼</span> 候補者スコア
+      <a class="nav-item active" data-page="cand-dashboard" id="nav-cand-dashboard">
+        <span class="icon">📊</span> ダッシュボード
+      </a>
+      <a class="nav-item" data-page="candidates" id="nav-candidates">
+        <span class="icon">🧑‍💼</span> 個別結果
+      </a>
+      <a class="nav-item" data-page="cand-detail" id="nav-cand-detail">
+        <span class="icon">📝</span> 個別結果詳細
       </a>
     </div>
 
     <div class="nav-section">
-      <div class="nav-section-label">旧：面接官評価（参照のみ）</div>
+      <div class="nav-section-label">システム</div>
+      <a class="nav-item" data-page="settings" id="nav-settings">
+        <span class="icon">⚙️</span> 設定
+      </a>
+    </div>
+
+    <div class="nav-section">
+      <!-- 過去の面接官評価。普段は使わないので閉じておき、見出しを押したときだけタブを出す -->
+      <button type="button" class="nav-legacy-toggle" id="nav-legacy-toggle" aria-expanded="false" aria-controls="nav-legacy-items" onclick="toggleLegacyNav()">
+        <span>過去の面接官評価</span><span class="chev">▸</span>
+      </button>
+      <div id="nav-legacy-items" hidden>
       <a class="nav-item" data-page="dashboard" id="nav-dashboard">
         <span class="icon">📊</span> ダッシュボード
       </a>
@@ -63,15 +80,8 @@
       <a class="nav-item" data-page="history" id="nav-history">
         <span class="icon">📚</span> 履歴・トレンド
       </a>
+      </div>
     </div>
-
-    <div class="nav-section">
-      <div class="nav-section-label">システム</div>
-      <a class="nav-item" data-page="settings" id="nav-settings">
-        <span class="icon">⚙️</span> 設定
-      </a>
-    </div>
-
 
     <div class="sidebar-footer">
       <div id="auth-user-label" style="font-size:10.5px;color:var(--text-muted);margin-bottom:6px;word-break:break-all"></div>
@@ -84,13 +94,13 @@
   <!-- ===== Main Content ===== -->
   <main class="main-content">
 
-    <!-- ========== PAGE: Candidates（v3.0.0〜 既定の画面。js/candidates.js） ========== -->
-    <div class="page active" id="page-candidates">
+    <!-- ========== PAGE: 候補者評価ダッシュボード（v3.0.0〜 既定の画面。js/candidates.js） ========== -->
+    <div class="page active" id="page-cand-dashboard">
       <div class="page-header">
         <div class="flex-between" style="gap:16px;flex-wrap:wrap">
           <div>
-            <h1>候補者スコア</h1>
-            <div class="subtitle">面接録画を AI が採用基準（基礎Must 3項目＋スキル 4項目・7点満点）で採点し、応募管理シートの評価（AZ列）と比較します</div>
+            <h1>ダッシュボード</h1>
+            <div class="subtitle">面接録画の AI 採点（7点満点）と、応募管理シートの評価（AZ列）のずれを全体で確認</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center">
             <button class="btn btn-primary" id="cand-run-btn" onclick="CandidatesPage.runNow()">🔄 今すぐ Drive から取り込む</button>
@@ -122,6 +132,41 @@
         </div>
       </div>
 
+      <div class="content-grid">
+        <div class="card">
+          <div class="card-header"><div class="card-title">📈 スコアの分布（AI とシート）</div></div>
+          <div style="height:250px"><canvas id="cand-dist-chart"></canvas></div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:6px">AI は判定対象外を除く人数、シートは AZ 列と比較できた人数です。</div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">⚠️ AI とシートが食い違う候補者</div>
+            <button class="btn btn-sm btn-secondary" onclick="navigateTo('candidates')">一覧へ</button>
+          </div>
+          <div id="cand-gap-list"></div>
+        </div>
+      </div>
+
+      <div class="content-grid" style="margin-top:24px">
+        <div class="card">
+          <div class="card-header"><div class="card-title">👥 面接官ごとの AI とのずれ</div></div>
+          <div id="cand-interviewer-table"></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">📏 項目ごとの AI とシートの一致</div></div>
+          <div style="height:260px"><canvas id="cand-item-chart"></canvas></div>
+          <div id="cand-item-chart-note" style="font-size:11px;color:var(--text-muted);margin-top:6px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========== PAGE: 個別結果（一覧） ========== -->
+    <div class="page" id="page-candidates">
+      <div class="page-header">
+        <h1>個別結果</h1>
+        <div class="subtitle">候補者ごとの AI 採点とシートの点数を並べて確認。行を押すと詳細が開きます</div>
+      </div>
+
       <div class="card">
         <div class="card-header" style="flex-wrap:wrap;gap:10px">
           <div class="card-title">📋 候補者一覧 <span id="cand-table-count" style="font-size:12px;font-weight:500;color:var(--text-muted);margin-left:6px"></span></div>
@@ -144,21 +189,18 @@
           <table class="video-table cand-table">
             <thead>
               <tr>
-                <th>面接日</th>
                 <th>候補者</th>
                 <th>面接官</th>
-                <th>AI 項目（M1〜M3・S1〜S4）</th>
-                <th style="text-align:center">AI</th>
-                <th>AI 判定</th>
-                <th style="text-align:center">シート(AZ)</th>
-                <th>シート判定</th>
+                <th>AI 項目</th>
+                <th style="text-align:center">AI 採点</th>
+                <th style="text-align:center">シート（AZ）</th>
                 <th style="text-align:center">差</th>
                 <th>突合</th>
                 <th></th>
               </tr>
             </thead>
             <tbody id="cand-table-body">
-              <tr><td colspan="11" style="text-align:center;color:var(--text-muted);padding:28px;">読み込み中…</td></tr>
+              <tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:28px;">読み込み中…</td></tr>
             </tbody>
           </table>
         </div>
@@ -168,17 +210,23 @@
         </div>
       </div>
 
-      <div class="content-grid" style="margin-top:24px">
-        <div class="card">
-          <div class="card-header"><div class="card-title">👥 面接官ごとの AI とのずれ</div></div>
-          <div id="cand-interviewer-table"></div>
-        </div>
-        <div class="card">
-          <div class="card-header"><div class="card-title">📏 項目ごとの AI とシートの一致</div></div>
-          <div style="height:260px"><canvas id="cand-item-chart"></canvas></div>
-          <div id="cand-item-chart-note" style="font-size:11px;color:var(--text-muted);margin-top:6px"></div>
+    </div>
+
+    <!-- ========== PAGE: 個別結果詳細 ========== -->
+    <div class="page" id="page-cand-detail">
+      <div class="page-header">
+        <div class="flex-between" style="gap:16px;flex-wrap:wrap">
+          <div>
+            <h1>個別結果詳細</h1>
+            <div class="subtitle">項目ごとの採点理由・根拠の発言・面接の文字起こし</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-secondary" onclick="navigateTo('candidates')">← 一覧に戻る</button>
+            <select id="cand-detail-select" class="cand-input" aria-label="候補者を選ぶ" style="max-width:320px" onchange="CandidatesPage.openDetail(this.value)"></select>
+          </div>
         </div>
       </div>
+      <div id="cand-detail-body"></div>
     </div>
 
     <!-- ========== PAGE: Dashboard（旧：面接官評価） ========== -->
@@ -822,11 +870,6 @@
       <button class="btn btn-primary" onclick="closeFileMissingModal()">閉じる</button>
     </div>
   </div>
-</div>
-
-<!-- 候補者の詳細（js/candidates.js の openDetail が中身を描く） -->
-<div id="cand-detail-modal" class="modal-overlay" onclick="if (event.target === this) CandidatesPage.closeDetail()">
-  <div class="modal cand-detail-modal" id="cand-detail-body"></div>
 </div>
 
 <!-- Toast -->

@@ -1359,7 +1359,6 @@ body.legacy-readonly #videoTableBody button[onclick^="resetVideoStatus"] {
   margin-top: 10px;
 }
 
-.cand-detail-modal { max-width: 1040px; width: 94%; max-height: 88vh; }
 .cand-detail-table td { vertical-align: top; }
 .cand-detail-table th:nth-child(2) { width: 32%; }
 .cand-detail-table th:nth-child(5) { width: 48%; }
@@ -1410,3 +1409,33 @@ body.legacy-readonly #videoTableBody button[onclick^="resetVideoStatus"] {
 }
 .cand-settings-section { padding: 14px 0; border-top: 1px solid var(--border); }
 .cand-settings-section:first-of-type { border-top: none; padding-top: 0; }
+
+/* ----- 候補者評価：タブ分け（v3.0.0） ----- */
+.nav-legacy-toggle {
+  display: flex; justify-content: space-between; align-items: center; width: 100%;
+  padding: 8px 12px; border: none; border-radius: 8px; background: none; cursor: pointer;
+  font: inherit; font-size: 11.5px; color: var(--text-muted); text-align: left;
+}
+.nav-legacy-toggle:hover { color: var(--text-primary); background: rgba(255,255,255,0.04); }
+.nav-legacy-toggle .chev { font-size: 16px; line-height: 1; transition: transform 0.15s; }
+.nav-legacy-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.cand-row { cursor: pointer; }
+.cand-verdict { font-size: 11.5px; margin-top: 2px; }
+.cand-table .file-meta { max-width: 190px; }
+.cand-gap-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 8px; border: none;
+  border-bottom: 1px solid var(--border); background: none; color: var(--text-primary);
+  font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.cand-gap-row:hover { background: rgba(255,255,255,0.04); }
+.cand-gap-row .who { flex: 1; min-width: 0; }
+.cand-gap-row small { display: block; font-size: 11px; color: var(--text-muted); }
+.cand-gap-row .pts { white-space: nowrap; color: var(--text-secondary); }
+.cand-gap-row .why { min-width: 84px; text-align: right; color: var(--accent-orange); font-size: 12px; }
+.cand-jump { border: none; cursor: pointer; font-family: inherit; }
+.cand-jump:hover { text-decoration: underline; }
+#cand-transcript-box { max-height: 560px; margin-top: 0; }
+.cand-tr-line[hidden] { display: none; }
+.cand-tr-line.hit { background: var(--accent-cyan-dim); border-radius: 6px; }
+.cand-name { border: none; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--text-primary); cursor: pointer; }
+.cand-name:hover { color: var(--accent-cyan); text-decoration: underline; }

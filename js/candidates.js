@@ -28,6 +28,8 @@ const CandidatesPage = (() => {
   let runWatchTimer = null;
   let runState = null; // { status, conclusion, html_url, created_at }
   let itemChart = null;
+  let distChart = null;
+  let currentId = null; // 個別結果詳細で開いている候補者
   const transcripts = {};
   const filters = { interviewer: 'all', match: 'all', gapOnly: false, q: '' };
 
@@ -109,7 +111,7 @@ const CandidatesPage = (() => {
     } catch (e) {
       console.error('候補者評価の読み込みに失敗しました:', e);
       const body = $('cand-table-body');
-      if (body && !loaded) body.innerHTML = `<tr><td colspan="11" style="text-align:center;color:var(--accent-red);padding:28px;">読み込みに失敗しました（${esc(e.code || e.message)}）。再読み込みしてください。</td></tr>`;
+      if (body && !loaded) body.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--accent-red);padding:28px;">読み込みに失敗しました（${esc(e.code || e.message)}）。再読み込みしてください。</td></tr>`;
     } finally {
       loading = false;
     }
@@ -152,7 +154,62 @@ const CandidatesPage = (() => {
     renderStats(views);
     renderTable(views);
     renderInterviewerTable(views);
+    renderGapList(views);
+    renderDistChart(views);
     renderItemChart(views);
+    renderDetail(views);
+  }
+
+  // スコア（0〜7点）ごとの人数。AI とシートの山のずれを見る
+  function renderDistChart(views) {
+    const canvas = $('cand-dist-chart');
+    if (!canvas || typeof Chart === 'undefined') return;
+    const ai = Array(C.MAX_TOTAL + 1).fill(0), sh = Array(C.MAX_TOTAL + 1).fill(0);
+    views.forEach(v => {
+      if (v.judgeable && ai[v.ai.total] !== undefined) ai[v.ai.total]++;
+      if (v.gap !== null && sh[v.sheetScore] !== undefined) sh[v.sheetScore]++;
+    });
+    const data = {
+      labels: ai.map((_, n) => `${n}点`),
+      datasets: [
+        { label: 'AI', data: ai, backgroundColor: 'rgba(34,211,238,0.75)', borderRadius: 4 },
+        { label: 'シート', data: sh, backgroundColor: 'rgba(167,139,250,0.75)', borderRadius: 4 }
+      ]
+    };
+    if (distChart) {
+      distChart.data = data;
+      distChart.update();
+      return;
+    }
+    distChart = new Chart(canvas.getContext('2d'), {
+      type: 'bar',
+      data,
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#8b95b0', font: { size: 11 } } } },
+        scales: {
+          x: { ticks: { color: '#e8ecf4', font: { size: 11 } }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: '#8b95b0', precision: 0 }, grid: { color: 'rgba(30,42,74,0.6)' } }
+        }
+      }
+    });
+  }
+
+  // 食い違いが大きい順（合否・金額の違い → 点差 → 項目の違い）に上位6人
+  function renderGapList(views) {
+    const el = $('cand-gap-list');
+    if (!el) return;
+    const weight = v => (v.verdictMismatch ? 100 : 0) + Math.abs(v.gap || 0) * 10 + v.itemDiffs.length;
+    const list = views.filter(v => v.hasGap).sort((a, b) => weight(b) - weight(a));
+    if (!list.length) {
+      el.innerHTML = '<div style="color:var(--text-muted);font-size:12.5px;padding:16px 0">食い違いのある候補者はいません。</div>';
+      return;
+    }
+    el.innerHTML = list.slice(0, 6).map(v => `<button type="button" class="cand-gap-row" onclick="CandidatesPage.openDetail('${esc(v.d.id)}')">
+        <span class="who"><b>${esc(v.name)}</b><small>${esc(v.interviewer || '面接官不明')}・${esc(v.date)}</small></span>
+        <span class="pts">AI <b>${v.ai.total}</b> ／ シート <b>${v.sheetScore === null ? '—' : v.sheetScore}</b></span>
+        <span class="why">${v.verdictMismatch ? '判定が違う' : (v.gap ? '点数が違う' : '内訳が違う')}${v.itemDiffs.length ? `<small>${esc(v.itemDiffs.join('・'))}</small>` : ''}</span>
+      </button>`).join('') + (list.length > 6 ? `<div style="font-size:11px;color:var(--text-muted);margin-top:8px">ほか ${list.length - 6}人（一覧の「ギャップありのみ」で確認できます）</div>` : '');
   }
 
   function renderStatus() {
@@ -208,7 +265,8 @@ const CandidatesPage = (() => {
     const passed = judged.filter(v => v.ai.passed);
     const p1500 = judged.filter(v => v.ai.offer === 1500).length;
     const compared = done.filter(v => v.gap !== null);
-    const gaps = compared.filter(v => v.gap !== 0 || v.verdictMismatch);
+    const gaps = done.filter(v => v.hasGap); // 一覧の「ギャップありのみ」と同じ数え方にそろえる
+    const mismatch = gaps.filter(v => v.verdictMismatch).length;
     const avgAbs = compared.length ? compared.reduce((a, v) => a + Math.abs(v.gap), 0) / compared.length : null;
     const processing = views.filter(v => v.d.status === 'processing').length;
     const errors = views.filter(v => v.d.status === 'error').length;
@@ -220,7 +278,7 @@ const CandidatesPage = (() => {
     set('cand-stat-matched', `${compared.length}<span style="font-size:14px;font-weight:600;color:var(--text-muted)"> / ${judged.length}</span>`);
     set('cand-stat-matched-sub', 'シートの AZ 列と比較できた件数');
     set('cand-stat-gap', `${gaps.length}<span style="font-size:14px;font-weight:600;color:var(--text-muted)"> 件</span>`);
-    set('cand-stat-gap-sub', avgAbs === null ? '比較できるデータがまだありません' : `スコア差の平均 ${avgAbs.toFixed(2)}点（絶対値）`);
+    set('cand-stat-gap-sub', avgAbs === null ? '比較できるデータがまだありません' : `うち判定が違う ${mismatch}件・点差の平均 ${avgAbs.toFixed(2)}点`);
   }
 
   function itemDots(v) {
@@ -270,7 +328,7 @@ const CandidatesPage = (() => {
     const count = $('cand-table-count');
     if (count) count.textContent = `${rows.length}件 / 全${views.length}件`;
     if (!rows.length) {
-      body.innerHTML = `<tr><td colspan="11" style="text-align:center;color:var(--text-muted);padding:28px;">${views.length ? '条件に合う候補者がいません' : 'まだ採点結果がありません。Drive フォルダに動画を入れると、翌朝6時（または「今すぐ取り込む」）に採点されます。'}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:28px;">${views.length ? '条件に合う候補者がいません' : 'まだ採点結果がありません。Drive フォルダに動画を入れると、翌朝6時（または「今すぐ取り込む」）に採点されます。'}</td></tr>`;
       return;
     }
     body.innerHTML = rows.map(v => {
@@ -278,13 +336,12 @@ const CandidatesPage = (() => {
       let aiCells;
       if (d.status === 'done' && v.ai) {
         aiCells = `<td><div class="cand-dots">${itemDots(v)}</div></td>
-          <td style="text-align:center;font-weight:700;font-size:15px">${aiTotal(v)}<span style="font-size:11px;color:var(--text-muted)">/${C.MAX_TOTAL}</span></td>
-          <td>${aiVerdictCell(v)}</td>`;
+          <td style="text-align:center;font-weight:700;font-size:15px">${aiTotal(v)}<span style="font-size:11px;color:var(--text-muted)">/${C.MAX_TOTAL}</span><div class="cand-verdict">${aiVerdictCell(v)}</div></td>`;
       } else if (d.status === 'error') {
-        aiCells = `<td colspan="3"><span class="status-badge error" title="${esc(d.error || '')}">採点に失敗（${d.attempts || 1}回）</span>
+        aiCells = `<td colspan="2"><span class="status-badge error" title="${esc(d.error || '')}">採点に失敗（${d.attempts || 1}回）</span>
           <div style="font-size:11px;color:var(--text-muted);margin-top:4px;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.error || '')}</div></td>`;
       } else {
-        aiCells = '<td colspan="3"><span class="status-badge processing">採点中…</span></td>';
+        aiCells = '<td colspan="2"><span class="status-badge processing">採点中…</span></td>';
       }
       const sheetScoreCell = v.matched
         ? (v.sheetScore !== null ? `<span style="font-weight:700;font-size:15px">${v.sheetScore}</span><span style="font-size:11px;color:var(--text-muted)">/${C.MAX_TOTAL}</span>` : '<span style="color:var(--text-muted)" title="AZ 列が空欄">未入力</span>')
@@ -294,18 +351,15 @@ const CandidatesPage = (() => {
         const cls = v.gap === 0 ? 'zero' : (v.gap > 0 ? 'plus' : 'minus');
         gapCell = `<span class="cand-gap ${cls}">${v.gap > 0 ? '+' : ''}${v.gap}</span>`;
       }
-      if (v.verdictMismatch) gapCell += ' <span class="status-badge error" style="font-size:10px" title="AI とシートで合否・オファー金額が違います">判定差</span>';
-      return `<tr class="${v.hasGap ? 'cand-row-gap' : ''}">
-        <td style="white-space:nowrap;font-size:12px;color:var(--text-secondary)">${esc(v.date)}</td>
-        <td><div class="file-name">${esc(v.name)}</div><div class="file-meta" title="${esc(d.fileName)}">${esc(d.fileName)}</div></td>
+      if (v.verdictMismatch) gapCell += '<br><span class="status-badge error" style="font-size:10px;margin-top:3px" title="AI とシートで合否・オファー金額が違います">判定差</span>';
+      return `<tr class="cand-row ${v.hasGap ? 'cand-row-gap' : ''}" onclick="if (!event.target.closest('.btn')) CandidatesPage.openDetail('${esc(d.id)}')">
+        <td><button type="button" class="cand-name" title="${esc(d.fileName)}">${esc(v.name)}</button><div class="file-meta">${esc(v.date)}</div></td>
         <td style="font-size:12.5px">${v.interviewer ? esc(v.interviewer) : `<span style="color:var(--accent-orange)" title="${esc(`アップロード: ${(d.uploader && (d.uploader.name || d.uploader.email)) || '不明'}`)}">不明</span>`}</td>
         ${aiCells}
-        <td style="text-align:center">${sheetScoreCell}</td>
-        <td>${v.matched ? verdictCell(v.sheetOffer, v.sheet.result) : '<span style="color:var(--text-muted)">—</span>'}</td>
+        <td style="text-align:center">${sheetScoreCell}${v.matched && v.sheetOffer !== null ? `<div class="cand-verdict">${verdictCell(v.sheetOffer, v.sheet.result)}</div>` : ''}</td>
         <td style="text-align:center;white-space:nowrap">${gapCell}</td>
         <td>${matchBadge(v)}</td>
         <td style="white-space:nowrap">
-          <button class="btn btn-sm btn-secondary" onclick="CandidatesPage.openDetail('${esc(d.id)}')">詳細</button>
           ${d.status === 'error' || d.status === 'done' ? `<button class="btn btn-sm btn-secondary" title="この動画を採点し直す" onclick="CandidatesPage.reprocess('${esc(d.id)}')">↻</button>` : ''}
         </td>
       </tr>`;
@@ -326,9 +380,9 @@ const CandidatesPage = (() => {
       el.innerHTML = '<div style="color:var(--text-muted);font-size:12.5px;padding:16px 0">シートと突合できた候補者がまだいません。応募管理シートの AZ 列（面接項目2026/12/14-）が入力されると表示されます。</div>';
       return;
     }
-    el.innerHTML = `<table class="video-table"><thead><tr>
-        <th>面接官</th><th style="text-align:right">件数</th><th style="text-align:right">AI 平均</th><th style="text-align:right">シート平均</th>
-        <th style="text-align:right">平均差（AI−シート）</th><th style="text-align:right">判定が違う</th></tr></thead><tbody>
+    el.innerHTML = `<table class="video-table cand-table"><thead><tr>
+        <th>面接官</th><th style="text-align:right">件数</th><th style="text-align:right">AI</th><th style="text-align:right">シート</th>
+        <th style="text-align:right">差</th><th style="text-align:right">判定違い</th></tr></thead><tbody>
       ${names.map(n => {
         const list = groups[n];
         const avg = f => list.reduce((a, v) => a + f(v), 0) / list.length;
@@ -340,7 +394,7 @@ const CandidatesPage = (() => {
           <td style="text-align:right"><span class="cand-gap ${cls}">${diff > 0 ? '+' : ''}${diff.toFixed(2)}</span></td>
           <td style="text-align:right">${mism ? `<span style="color:var(--accent-red);font-weight:600">${mism}件</span>` : '0件'}</td></tr>`;
       }).join('')}</tbody></table>
-      <div style="font-size:11px;color:var(--text-muted);margin-top:8px">平均差がプラス＝AI の方が高い（面接官が辛め）、マイナス＝面接官が甘め。氏名＋面接官で同一人物と確定し、AZ 列が入力済みの候補者だけで計算しています。</div>`;
+      <div style="font-size:11px;color:var(--text-muted);margin-top:8px">AI・シートは平均点、差＝AI−シート。プラス＝AI の方が高い（面接官が辛め）、マイナス＝面接官が甘め。氏名＋面接官で同一人物と確定し、AZ 列が入力済みの候補者だけで計算しています。</div>`;
   }
 
   // 項目ごとの一致率（AI とシートで同じ点数だった割合）。どの基準で解釈がずれやすいかを見る
@@ -390,13 +444,27 @@ const CandidatesPage = (() => {
   }
 
   // ===== 詳細 =====
-  async function openDetail(id) {
-    const d = evals.find(x => x.id === id);
-    if (!d) return;
-    const v = view(d);
-    const modal = $('cand-detail-modal');
+  function openDetail(id) {
+    if (!evals.some(x => x.id === id)) return;
+    currentId = id;
+    navigateTo('cand-detail'); // navigateTo が render() を呼び、その中で renderDetail まで描く
+    window.scrollTo(0, 0);
+  }
+
+  function renderDetail(views) {
     const box = $('cand-detail-body');
-    if (!modal || !box) return;
+    const sel = $('cand-detail-select');
+    if (!box || !sel || !$('page-cand-detail').classList.contains('active')) return;
+    if (!views.length) {
+      sel.innerHTML = '';
+      box.innerHTML = '<div class="card" style="color:var(--text-muted);font-size:13px">まだ採点結果がありません。</div>';
+      return;
+    }
+    const v = views.find(x => x.d.id === currentId) || views[0];
+    const d = v.d;
+    const id = currentId = d.id;
+    sel.innerHTML = views.map(x => `<option value="${esc(x.d.id)}">${esc(x.date)}　${esc(x.name)}</option>`).join('');
+    sel.value = id;
 
     const itemsHtml = C.ITEMS.map(i => {
       const a = v.ai && v.ai.items ? v.ai.items[i.key] : null;
@@ -404,7 +472,7 @@ const CandidatesPage = (() => {
       const showSheet = v.matched;
       const diff = v.itemDiffs.includes(i.key);
       const ev = a && a.evidence && a.evidence.length
-        ? `<ul class="cand-evidence">${a.evidence.map(e => `<li><span class="time-tag">${esc(e.time)}</span>「${esc(e.quote)}」</li>`).join('')}</ul>` : '';
+        ? `<ul class="cand-evidence">${a.evidence.map(e => `<li><button type="button" class="time-tag cand-jump" title="文字起こしのこの場面へ移動" onclick="CandidatesPage.jumpTo('${esc(String(e.time).replace(/[^0-9:]/g, ''))}')">${esc(e.time)}</button>「${esc(e.quote)}」</li>`).join('')}</ul>` : '';
       return `<tr class="${diff ? 'cand-row-gap' : ''}">
         <td style="white-space:nowrap"><span class="cand-dot ${a && a.score ? 'on' : 'off'} ${i.group}">${i.key}</span></td>
         <td><div style="font-weight:600">${esc(i.name)}</div><div style="font-size:11px;color:var(--text-muted);margin-top:2px">${esc(i.criterion)}</div></td>
@@ -422,6 +490,7 @@ const CandidatesPage = (() => {
       : 'シートに該当する行はありません';
 
     box.innerHTML = `
+      <div class="card">
       <div class="flex-between" style="align-items:flex-start;gap:16px;flex-wrap:wrap">
         <div>
           <div class="modal-title" style="margin-bottom:4px">${esc(v.name)}</div>
@@ -447,46 +516,73 @@ const CandidatesPage = (() => {
           <div class="cand-sub-title" style="margin-top:10px">懸念点</div><ul class="cand-list">${(v.ai.concerns || []).map(s => `<li>${esc(s)}</li>`).join('')}</ul>
         </div>
       </div>` : ''}
-      <details id="cand-transcript-details" style="margin-top:12px">
-        <summary style="cursor:pointer;font-size:13px;color:var(--accent-cyan)">📝 文字起こしを表示</summary>
-        <div id="cand-transcript-box" class="cand-transcript">読み込み中…</div>
-      </details>
       <div style="display:flex;gap:10px;justify-content:space-between;margin-top:18px;flex-wrap:wrap">
         <div style="font-size:11px;color:var(--text-muted)">${d.analyzedAt ? `採点 ${esc(fmtDateTime(d.analyzedAt))}（${esc((d.models && d.models.evaluate) || '')}・基準 ${esc((v.ai && v.ai.criteriaVersion) || '')}）` : ''}</div>
         <div style="display:flex;gap:8px">
           <a class="btn btn-sm btn-secondary" href="https://drive.google.com/file/d/${encodeURIComponent(d.id)}/view" target="_blank" rel="noopener">▶ Drive で動画を開く</a>
-          <button class="btn btn-sm btn-secondary" onclick="CandidatesPage.closeDetail()">閉じる</button>
         </div>
+      </div>
+      </div>
+      <div class="card" style="margin-top:24px">
+        <div class="card-header" style="flex-wrap:wrap;gap:10px">
+          <div class="card-title">🗒️ 面接の文字起こし <span id="cand-transcript-count" style="font-size:12px;font-weight:500;color:var(--text-muted);margin-left:6px"></span></div>
+          <input type="search" id="cand-transcript-q" class="cand-input" placeholder="文字起こし内を検索" style="width:200px" oninput="CandidatesPage.filterTranscript(this.value)">
+        </div>
+        <div id="cand-transcript-box" class="cand-transcript">読み込み中…</div>
       </div>`;
-    modal.style.display = 'flex';
-    requestAnimationFrame(() => modal.classList.add('active'));
-
-    const details = $('cand-transcript-details');
-    if (details) details.addEventListener('toggle', () => { if (details.open) loadTranscript(id); }, { once: true });
+    loadTranscript(id);
   }
 
   async function loadTranscript(id) {
-    const box = $('cand-transcript-box');
-    if (!box) return;
     try {
       if (!transcripts[id]) {
         const doc = await restGetDoc('candidate_transcripts', id);
-        transcripts[id] = (doc && doc.transcript) || [];
+        const list = (doc && doc.transcript) || [];
+        if (list.length) transcripts[id] = list; // 空は覚えない（採点中に開いた場合、あとで開き直せば出るように）
+        if (id === currentId) showTranscript(list);
+        return;
       }
-      const list = transcripts[id];
-      box.innerHTML = list.length
-        ? list.map(t => `<div class="cand-tr-line"><span class="time-tag">${esc(t.time)}</span><span class="cand-tr-sp ${t.speaker === '応募者' ? 'app' : ''}">${esc(t.speaker)}</span>${esc(t.text)}</div>`).join('')
-        : '文字起こしがありません。';
+      if (id === currentId) showTranscript(transcripts[id]);
     } catch (e) {
-      box.textContent = `文字起こしを読み込めませんでした（${e.code || e.message}）`;
+      const box = $('cand-transcript-box');
+      if (box && id === currentId) box.textContent = `文字起こしを読み込めませんでした（${e.code || e.message}）`;
     }
   }
 
-  function closeDetail() {
-    const modal = $('cand-detail-modal');
-    if (!modal) return;
-    modal.classList.remove('active');
-    setTimeout(() => { modal.style.display = 'none'; }, 200);
+  function showTranscript(list) {
+    const box = $('cand-transcript-box');
+    const count = $('cand-transcript-count');
+    if (!box) return;
+    if (count) count.textContent = list.length ? `${list.length}発言` : '';
+    box.innerHTML = list.length
+      ? list.map(t => `<div class="cand-tr-line" data-sec="${toSec(t.time)}"><span class="time-tag">${esc(t.time)}</span><span class="cand-tr-sp ${t.speaker === '応募者' ? 'app' : ''}">${esc(t.speaker)}</span><span class="cand-tr-text">${esc(t.text)}</span></div>`).join('')
+      : '文字起こしがありません。';
+  }
+
+  function toSec(time) {
+    const p = String(time || '').split(':').map(Number);
+    return p.some(isNaN) ? 0 : p.reduce((a, b) => a * 60 + b, 0);
+  }
+
+  // 採点の根拠に付いた時刻から、文字起こしの同じ場面（その時刻以前で一番近い発言）へ移動する
+  function jumpTo(time) {
+    const box = $('cand-transcript-box');
+    if (!box) return;
+    const q = $('cand-transcript-q');
+    if (q && q.value) { q.value = ''; filterTranscript(''); }
+    const lines = [...box.querySelectorAll('.cand-tr-line')];
+    const hit = lines.filter(l => Number(l.dataset.sec) <= toSec(time)).pop() || lines[0];
+    if (!hit) return;
+    lines.forEach(l => l.classList.toggle('hit', l === hit));
+    box.scrollTop = hit.offsetTop - box.offsetTop - 40;
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function filterTranscript(q) {
+    const s = String(q || '').trim().toLowerCase();
+    document.querySelectorAll('#cand-transcript-box .cand-tr-line').forEach(l => {
+      l.hidden = !!s && !l.textContent.toLowerCase().includes(s);
+    });
   }
 
   // ===== 取り込みの起動（GitHub Actions の workflow_dispatch） =====
@@ -766,11 +862,10 @@ const CandidatesPage = (() => {
     renderTable(views);
   }
 
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDetail(); });
 
   return {
     start, reload, render, renderSettings, onCloudChanged,
-    openDetail, closeDetail, runNow, reprocess, setFilter,
+    openDetail, jumpTo, filterTranscript, runNow, reprocess, setFilter,
     prefillMap: key => addMapRow(key), addMapRow, saveMap, addUser, removeUser, saveTrigger
   };
 })();
