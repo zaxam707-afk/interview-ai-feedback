@@ -154,6 +154,13 @@
     return t.replace(/[\s　・･\-_.,、。()（）【】\[\]「」『』]/g, '').replace(/(様|さん|さま)$/, '').toLowerCase();
   }
 
+  // シートの氏名には「浅田龍太郎 (淺田龍太郎)」のように別表記が括弧で付くことがある。括弧の外と中を別名として返す
+  function nameVariants(name) {
+    let t = String(name === undefined || name === null ? '' : name);
+    try { t = t.normalize('NFKC'); } catch (e) {}
+    return [t, ...t.split(/[()]/)].map(normalizeName).filter(n => n.length >= 2);
+  }
+
   function parseDateLoose(v) {
     const m = /(\d{4})\D(\d{1,2})\D(\d{1,2})/.exec(String(v || ''));
     return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() : null;
@@ -173,15 +180,14 @@
     const interviewerNorm = normalizeName(file && file.interviewer);
     if (!fileNorm) return { status: 'not_found', row: null, nameHits: 0 };
 
-    let nameHits = (rows || []).filter(r => {
-      const n = normalizeName(r.name);
-      return n.length >= 2 && fileNorm.includes(n);
-    });
+    // ファイル名に含まれる氏名（別名を含む）のうち、いちばん長いものの文字数。含まれなければ 0
+    const hitLength = r => Math.max(0, ...nameVariants(r.name).filter(n => fileNorm.includes(n)).map(n => n.length));
+    let nameHits = (rows || []).filter(r => hitLength(r) > 0);
     if (nameHits.length === 0) return { status: 'not_found', row: null, nameHits: 0 };
 
     // 「山田」と「山田太郎」の両方が含まれて見える場合は、長い（より特定的な）氏名を採る
-    const longest = Math.max(...nameHits.map(r => normalizeName(r.name).length));
-    nameHits = nameHits.filter(r => normalizeName(r.name).length === longest);
+    const longest = Math.max(...nameHits.map(hitLength));
+    nameHits = nameHits.filter(r => hitLength(r) === longest);
 
     const pickClosest = list => {
       const target = parseDateLoose(file && file.fileDate) || Date.now();
