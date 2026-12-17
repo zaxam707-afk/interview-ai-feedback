@@ -9,7 +9,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <link rel="stylesheet" href="css/style.css?v=3.0.0" />
+  <link rel="stylesheet" href="css/style.css?v=3.1.0" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 </head>
 <body class="legacy-readonly">
@@ -87,7 +87,7 @@
       <div id="auth-user-label" style="font-size:10.5px;color:var(--text-muted);margin-bottom:6px;word-break:break-all"></div>
       <a style="font-size:11px;color:var(--accent-cyan);cursor:pointer;display:inline-block;margin-bottom:8px" onclick="AuthGate.signOut()">ログアウト</a>
       <!-- デプロイのたびに更新する。js/app.js?v= と必ず揃えること（画面から新旧を判別するため） -->
-      <div class="version">v3.0.0 ・ Powered by Gemini AI</div>
+      <div class="version">v3.1.0 ・ Powered by Gemini AI</div>
     </div>
   </nav>
 
@@ -172,6 +172,8 @@
           <div class="card-title">📋 候補者一覧 <span id="cand-table-count" style="font-size:12px;font-weight:500;color:var(--text-muted);margin-left:6px"></span></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <input type="search" placeholder="氏名・ファイル名で検索" oninput="CandidatesPage.setFilter('q', this.value)" class="cand-input" style="width:180px">
+            <select id="cand-filter-month" class="cand-input" title="面接日（シートに無ければ動画のアップロード日）の月で絞り込み" onchange="CandidatesPage.setFilter('month', this.value)"><option value="all">すべての月</option></select>
+            <input id="cand-filter-date" type="date" class="cand-input" title="面接日（シートに無ければ動画のアップロード日）で絞り込み" aria-label="日付で絞り込み" onchange="CandidatesPage.setFilter('date', this.value)" style="color-scheme:dark">
             <select id="cand-filter-interviewer" class="cand-input" onchange="CandidatesPage.setFilter('interviewer', this.value)"><option value="all">すべての面接官</option></select>
             <select class="cand-input" onchange="CandidatesPage.setFilter('match', this.value)">
               <option value="all">すべての突合状態</option>
@@ -883,9 +885,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 
-<script src="js/candidate-criteria.js?v=3.0.0"></script>
-<script src="js/auth.js?v=3.0.0"></script>
-<script src="js/app.js?v=3.0.0"></script>
-<script src="js/candidates.js?v=3.0.0"></script>
+<script src="js/candidate-criteria.js?v=3.1.0"></script>
+<script src="js/auth.js?v=3.1.0"></script>
+<script src="js/app.js?v=3.1.0"></script>
+<script src="js/candidates.js?v=3.1.0"></script>
 </body>
 </html>

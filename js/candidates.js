@@ -31,7 +31,7 @@ const CandidatesPage = (() => {
   let distChart = null;
   let currentId = null; // 個別結果詳細で開いている候補者
   const transcripts = {};
-  const filters = { interviewer: 'all', match: 'all', gapOnly: false, q: '' };
+  const filters = { interviewer: 'all', match: 'all', gapOnly: false, q: '', month: 'all', date: '' };
 
   // ===== 小道具 =====
   const $ = id => document.getElementById(id);
@@ -87,6 +87,12 @@ const CandidatesPage = (() => {
       interviewer: d.interviewer || '',
       date: (matched && sheet.interviewDate) || fmtDate(d.fileCreatedTime)
     };
+  }
+
+  // 一覧に出している日付（シートの面接日、無ければ動画のアップロード日）を 'YYYY-MM-DD' にそろえる。読めなければ ''
+  function dayKey(v) {
+    const m = /(\d{4})\D(\d{1,2})\D(\d{1,2})/.exec(String(v.date || ''));
+    return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : '';
   }
 
   function sortKey(v) {
@@ -243,6 +249,22 @@ const CandidatesPage = (() => {
       + names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')
       + (evals.some(d => !d.interviewer) ? '<option value="__none">（面接官不明）</option>' : '');
     sel.value = [...sel.options].some(o => o.value === cur) ? cur : 'all';
+    renderMonthOptions();
+  }
+
+  // 月の選択肢は、実際に候補者がいる月だけを新しい順に出す
+  function renderMonthOptions() {
+    const sel = $('cand-filter-month');
+    if (!sel) return;
+    const counts = {};
+    evals.forEach(d => {
+      const m = dayKey(view(d)).slice(0, 7);
+      if (m) counts[m] = (counts[m] || 0) + 1;
+    });
+    if (filters.month !== 'all' && !counts[filters.month]) filters.month = 'all';
+    sel.innerHTML = '<option value="all">すべての月</option>'
+      + Object.keys(counts).sort().reverse().map(m => `<option value="${m}">${m.slice(0, 4)}年${Number(m.slice(5))}月（${counts[m]}件）</option>`).join('');
+    sel.value = filters.month;
   }
 
   function applyFilters(views) {
@@ -254,6 +276,8 @@ const CandidatesPage = (() => {
       if (filters.match === 'error' && v.d.status !== 'error') return false;
       if (filters.match === 'excluded' && (!v.ai || v.judgeable)) return false;
       if (filters.gapOnly && !v.hasGap) return false;
+      if (filters.month !== 'all' && dayKey(v).slice(0, 7) !== filters.month) return false;
+      if (filters.date && dayKey(v) !== filters.date) return false;
       if (q && !C.normalizeName(`${v.name} ${v.d.fileName}`).includes(q)) return false;
       return true;
     });
@@ -857,6 +881,9 @@ const CandidatesPage = (() => {
   // ===== 画面のイベント =====
   function setFilter(name, value) {
     filters[name] = value;
+    // 月と日付は片方だけ効かせる（食い違う組み合わせで0件になるのを防ぐ）
+    if (name === 'month' && value !== 'all') { filters.date = ''; if ($('cand-filter-date')) $('cand-filter-date').value = ''; }
+    if (name === 'date' && value) { filters.month = 'all'; if ($('cand-filter-month')) $('cand-filter-month').value = 'all'; }
     if (!loaded) return;
     const views = evals.map(view).sort((a, b) => sortKey(b).localeCompare(sortKey(a)));
     renderTable(views);
